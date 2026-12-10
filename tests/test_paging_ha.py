@@ -255,7 +255,7 @@ async def test_answer_budget_starts_at_wire_invite_after_transport_preparation(l
 async def test_media_is_decoded_once_for_both_phone_outputs(lab, monkeypatch):
     from custom_components.voip_stack.ha.media import announcement_media
     from homeassistant.setup import async_setup_component
-    assert await async_setup_component(lab.hass, "ffmpeg", {"ffmpeg": {"ffmpeg_bin": "/usr/bin/ffmpeg"}})
+    assert await async_setup_component(lab.hass, "ffmpeg", {"ffmpeg": {"ffmpeg_bin": "ffmpeg"}})
     assert await async_setup_component(lab.hass, "tts", {"tts": []})
     manager(lab)
     calls = []

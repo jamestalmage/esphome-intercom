@@ -43,7 +43,7 @@ async def media_file(hass, tmp_path):
     hass.config.media_dirs = {'local': str(tmp_path)}
     assert await async_setup_component(hass, 'media_source', {})
     # Real manager, real installed decoder; no mocked PCM provider.
-    hass.data['ffmpeg'] = ffmpeg.FFmpegManager(hass, '/usr/bin/ffmpeg')
+    hass.data['ffmpeg'] = ffmpeg.FFmpegManager(hass, 'ffmpeg')
     return 'media-source://media_source/local/notice.wav', pcm
 
 
@@ -96,7 +96,7 @@ async def test_url_and_mp3_use_real_decoder(hass, media_file, aiohttp_server, tm
     src = tmp_path/'input.wav'
     src.write_bytes(wav)
     out = tmp_path/'input.mp3'
-    process = await asyncio.create_subprocess_exec('/usr/bin/ffmpeg', '-v', 'error', '-i', str(src), str(out))
+    process = await asyncio.create_subprocess_exec('ffmpeg', '-v', 'error', '-i', str(src), str(out))
     assert await process.wait() == 0
     app = web.Application()
     async def serve(request):

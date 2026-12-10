@@ -52,7 +52,7 @@ async def native_speech(account_lab, monkeypatch, tmp_path):
     """Use a real TTS entity, ResultStream cache and installed FFmpeg."""
     hass = account_lab.lab.hass
     hass.config.config_dir = str(tmp_path)
-    assert await async_setup_component(hass, "ffmpeg", {"ffmpeg": {"ffmpeg_bin": "/usr/bin/ffmpeg"}})
+    assert await async_setup_component(hass, "ffmpeg", {"ffmpeg": {"ffmpeg_bin": "ffmpeg"}})
     assert await async_setup_component(hass, "tts", {"tts": []})
     baseline_processes = _ffmpeg_children()
     witness = SimpleNamespace(created=[], audio_created=[], messages=[], provider_calls=[], streams=[], readers=[],
