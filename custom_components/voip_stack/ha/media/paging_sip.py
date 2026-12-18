@@ -50,7 +50,7 @@ class SipPagingContact:
     def participant(self):
         return sip_calls.client_leg_for(self.registry, self.attempt.client, call_id=self.owner.session.call_id)
 
-    async def dial(self, name: str, timeout: float, *, two_way: bool = False) -> DialOutcome:
+    async def dial(self, name: str, timeout: float, *, two_way: bool = False, barge_in: bool = False) -> DialOutcome:
         session = self.owner.session
         client = self.attempt.client
         participant = self.participant
@@ -66,7 +66,7 @@ class SipPagingContact:
         outcome = await async_dial_outbound_leg(self.attempt, display_name=name,
             ringing_timeout=timeout, deadline_from_invite=True,
             # A return microphone requires explicit acceptance (RFC 5373 section 7.4).
-            answer_mode="Manual" if two_way else "Auto",
+            answer_mode="Manual" if two_way and not barge_in else "Auto",
             audio_direction="sendrecv" if two_way else "sendonly", on_state=state_changed)
         if not outcome.answered:
             return outcome

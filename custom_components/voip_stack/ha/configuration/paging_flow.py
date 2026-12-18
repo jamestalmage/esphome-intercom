@@ -66,6 +66,8 @@ class PagingSubentryFlowHandler(ConfigSubentryFlow):
                          else member_rows(members, device_refs)): ordered_members_selector(self.hass, device_refs, (),
                              allow_destinations=False, previous=members),
             vol.Required("two_way", default=values.get("two_way", False)): BooleanSelector(),
+            visible_required("barge_in", default=values.get("barge_in", False),
+                             visible={"field": "two_way", "value": True}): BooleanSelector(),
             vol.Required("inherit_ringing_timeout", default=values.get("inherit_ringing_timeout", values.get("answer_timeout") is None)): BooleanSelector(),
             visible_required("answer_timeout", default=values.get("answer_timeout") if values.get("answer_timeout") is not None
                              else entry.data.get("default_ringing_timeout", 0),

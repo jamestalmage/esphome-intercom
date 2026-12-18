@@ -234,7 +234,7 @@ class PagingAccountDial:
             offers, payloads = build_offer_candidates(attempts=self.candidates.attempts,
                 browser_legs=self.candidates.browser_legs, preflight_failures=self.candidates.preflight_failures,
                 dial_sip=lambda attempt: self.contacts[attempt.candidate_id].dial(
-                    self.endpoint.name, timeout, two_way=self.delivery.two_way),
+                    self.endpoint.name, timeout, two_way=self.delivery.two_way, barge_in=self.delivery.barge_in),
                 close_sip=lambda attempt, _mode: self.contacts[attempt.candidate_id].close(),
                 adopt_sip=lambda attempt: self.commit_output(dial, attempt,
                     partial(self.contacts.__getitem__, attempt.candidate_id)),

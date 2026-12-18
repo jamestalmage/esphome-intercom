@@ -124,6 +124,7 @@ def start_paging_application(hass, session, invite, contact, local_ip, *, previo
                                            previous=previous, local_source=local_source,
                                            source_driver=source_driver, membership_change=membership_change)
     data = {"targets": [f"paging:{identity}"], "answer_timeout": config.get("answer_timeout"),
+            "barge_in": config.get("barge_in") is True,
             "timeout": timeout, "two_way": config.get("two_way") is True}
     manager.start(data, application=application)
     return application

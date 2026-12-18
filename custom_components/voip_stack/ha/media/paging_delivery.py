@@ -38,6 +38,7 @@ type OutputKey = tuple[str, str]
 class PagingSourceData(TypedDict, total=False):
     """The validated announce service fields which select the finite source."""
 
+    barge_in: bool
     options: Mapping[str, object]
     tts_entity_id: str
     language: str
@@ -85,6 +86,7 @@ class PagingDelivery:
         self._call = call
         self._status = status
         self._data = data
+        self.barge_in = data.get("barge_in", False)
         self._live_input = live_input
         self._live_output = live_output
         self._source_ready = asyncio.Event()

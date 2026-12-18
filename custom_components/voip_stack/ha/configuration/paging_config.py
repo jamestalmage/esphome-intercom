@@ -36,6 +36,7 @@ def normalize_paging_group(data, *, identity=""):
     return {"paging_group_id": str(identity or data.get("paging_group_id") or uuid4().hex),
             "name": name, "extension": extension, "members": list(members),
             "answer_timeout": answer_timeout, "timeout": timeout, "two_way": two_way,
+            "barge_in": two_way and data.get("barge_in") is True,
             "enabled": bool(data.get("enabled", True))}
 
 
