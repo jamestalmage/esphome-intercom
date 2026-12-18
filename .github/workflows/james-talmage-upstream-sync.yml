@@ -1,0 +1,110 @@
+name: Home intercom release
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: home-intercom-release
+
+env:
+  UPSTREAM: n-IA-hane/esphome-intercom
+
+jobs:
+  test:
+    if: github.repository == 'jamestalmage/esphome-intercom' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      revision: ${{ steps.merge.outputs.revision }}
+      tree: ${{ steps.merge.outputs.tree }}
+    steps:
+      - name: Find the latest stable release missing from the fork
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]{4}\.[0-9]+\.[0-9]+$ ]]
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$releases"; then
+            echo "Already released $tag"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        if: steps.release.outputs.tag
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge upstream release locally
+        id: merge
+        if: steps.release.outputs.tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$TAG"
+          echo "revision=$(git rev-parse FETCH_HEAD^{commit})" >> "$GITHUB_OUTPUT"
+          git -c user.name=CI -c user.email=ci@localhost merge --no-ff --no-edit FETCH_HEAD
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        if: steps.release.outputs.tag
+        with:
+          python-version: '3.14'
+      - name: Test paging and validate the Marketplace archive
+        if: steps.release.outputs.tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          python -m pip install uv==0.13.7
+          uv pip install --system -r requirements-ha-test.txt
+          python -m pytest -q --junitxml=results.xml tests/test_{two_way_paging,paging_authorization,paging_autoanswer_interop,group_configuration_native}_ha.py
+          python scripts/check_test_results.py results.xml
+          python scripts/build_hacs_zip.py
+          unzip -tq voip_stack.zip
+          unzip -p voip_stack.zip manifest.json | jq -e --arg version "${TAG#v}" '.domain == "voip_stack" and .version == $version'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.release.outputs.tag
+        with:
+          name: marketplace
+          path: voip_stack.zip
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: test
+    if: needs.test.outputs.tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.test.outputs.tag }}
+      REVISION: ${{ needs.test.outputs.revision }}
+      TREE: ${{ needs.test.outputs.tree }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+      - name: Reproduce the tested merge and push without force
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$TAG"
+          test "$(git rev-parse FETCH_HEAD^{commit})" = "$REVISION"
+          git merge --no-ff -m "Merge upstream $TAG" FETCH_HEAD
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          git push --atomic origin HEAD:refs/heads/main "HEAD:refs/tags/$TAG"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: marketplace
+          path: ${{ runner.temp }}/release
+      - name: Publish stable Marketplace release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/release/voip_stack.zip" --verify-tag \
+            --title "VoIP Stack $TAG with SIP barge-in" \
+            --notes "Based on https://github.com/$UPSTREAM/releases/tag/$TAG. Optional Barge in requests automatic answering for live two-way SIP pages. Enabling it can open recipient microphones without confirmation."
