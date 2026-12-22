@@ -77,6 +77,7 @@ jobs:
   publish:
     needs: test
     if: needs.test.outputs.tag
+    environment: home-intercom-release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -88,7 +89,8 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           fetch-depth: 0
-      - name: Reproduce the tested merge and push without force
+          persist-credentials: false
+      - name: Reproduce the tested merge
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -96,7 +98,17 @@ jobs:
           test "$(git rev-parse FETCH_HEAD^{commit})" = "$REVISION"
           git merge --no-ff -m "Merge upstream $TAG" FETCH_HEAD
           test "$(git rev-parse HEAD^{tree})" = "$TREE"
-          git push --atomic origin HEAD:refs/heads/main "HEAD:refs/tags/$TAG"
+      # Upstream releases can modify workflows, which GITHUB_TOKEN cannot push.
+      - name: Push the tested merge and tag without force
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_PAT }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set UPSTREAM_SYNC_PAT in the home-intercom-release environment."
+            exit 1
+          fi
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push --atomic origin HEAD:refs/heads/main "HEAD:refs/tags/$TAG"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: marketplace
