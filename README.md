@@ -40,9 +40,12 @@ Both devices ring when a visitor calls. Pick up on one and the other falls silen
 
 ![Doorbell and room-to-room calling, illustrated with the project's original characters](docs/images/voip-doorbell-room-to-room.png)
 
-Give the browser in your office its own extension, **102**. Now you can
-call the kitchen by dialing **101**, or call the office from the tablet
-by dialing **102**. You can [try this with two browsers](docs/USER_GUIDE.md#your-first-call).
+Open **Office (102)** on your computer and **Kitchen (101)** on the tablet.
+Dial **101** from Office and answer on the tablet. Away from home? You can
+answer on your phone over mobile data using the dashboard in the Home Assistant
+Companion app. Both devices need access to the same Home Assistant server.
+
+[Set up your first call](docs/USER_GUIDE.md#your-first-call)
 
 If the visitor is here for someone upstairs, transfer the call.
 **A decent improvement over shouting "IT'S FOR YOU" through three walls.**
@@ -84,9 +87,20 @@ hands-free. Hang up and the music resumes.
   Micro Wake Word, music, spoken announcements, timers and optional Sendspin.
   Choose **VoIP-only** for a dedicated phone.
 
-With [automatic registration](docs/ESP_REGISTRATION.md), Home Assistant
-sets up the phone's SIP account. Select that account on a dashboard card
-to let the tablet and the ESP32 share one extension.
+When you [add the phone through ESPHome](docs/USER_GUIDE.md#add-an-esphome-phone)
+with a standard VoIP profile, VoIP Stack automatically creates a SIP account
+and links the ESP under **Physical phones**. You can call it by name right away.
+
+Want the ESP to answer another number? In **Settings > Devices & services >
+VoIP Stack**, open an existing SIP account or choose **+ SIP account** to
+create one with a different name. Under **Physical phones > Add**, select
+your ESP and save. You can [move the phone](docs/USER_GUIDE.md#move-an-esphome-phone-to-another-sip-account)
+or [keep both lines](docs/USER_GUIDE.md#keep-two-sip-accounts-on-the-same-esp).
+
+<img src="docs/images/esp-phone-picker.png" width="420" alt="Selecting Kitchen ESP in the SIP account editor">
+
+[See which phones can share an extension](docs/ACCOUNTS_AND_CLIENTS.md) or
+[assign a person](docs/USER_GUIDE.md#assign-a-person-to-a-sip-account).
 
 <table>
   <tr>
@@ -142,6 +156,10 @@ for previous themes and custom GIFs.
     <td align="center"><img src="docs/images/assistant-angry.jpg" width="200" alt="Impatient assistant mood"/><br/><b>Apparently, not today.</b></td>
   </tr>
 </table>
+
+**Barge-in** lets you interrupt a spoken reply by saying the wake word.
+On some devices this becomes much less reliable with both volume controls
+at 100%. If you have to repeat yourself, [try lowering Master Volume one step](packages/README.md#barge-in-at-high-volume).
 
 P4 videophone profiles provide camera and receive-display paths. S3 camera
 transmission and JPEG receive display are separate capabilities: reception
@@ -495,9 +513,8 @@ extensions let these devices call the same rooms, services and contacts used by
 HA and ESP phones. SIP signaling supports UDP and TCP.
 
 ESP phones can use multiple named SIP accounts and select the line for a call.
-The normal HA integration can manage its account through the existing ESPHome
-connection; manual registered accounts also let an ESP behave as an independent
-phone with a compatible PBX. See [ESP accounts and lines](docs/ESP_REGISTRATION.md)
+Home Assistant manages its lines over the existing ESPHome connection.
+You can also configure a line on another PBX directly on the phone. See [ESP accounts and lines](docs/ESP_REGISTRATION.md)
 and [classic PBX compatibility](docs/CLASSIC_PBX.md). For PCM, G.722 and Opus
 configuration, see [ESP audio codecs](docs/ESP_AUDIO_CODECS.md).
 
@@ -552,8 +569,8 @@ Home Assistant 2026.7 and ESPHome 2026.10 requirements.
 
 | Channel | Version | Starting point |
 | --- | --- | --- |
-| [Stable](https://github.com/n-IA-hane/esphome-intercom/releases/tag/v2026.12.1) | **2026.12.1** | Voicemail transcription, two-way paging, CardDAV and coordinated firmware from `main`. |
-| [Previous release](https://github.com/n-IA-hane/esphome-intercom/releases/tag/v2026.12.0) | **2026.12.0** | Shared SIP accounts, Dashboard, popups and desk-phone provisioning. |
+| [Stable](https://github.com/n-IA-hane/esphome-intercom/releases/tag/v2026.12.2) | **2026.12.2** | The complete Contacts panel, live speaker announcements, ESP caller photos and multiple SIP accounts per handset. |
+| [Previous release](https://github.com/n-IA-hane/esphome-intercom/releases/tag/v2026.12.1) | **2026.12.1** | Voicemail transcription, two-way paging, CardDAV and coordinated firmware from `main`. |
 | [Development channel](https://github.com/n-IA-hane/esphome-intercom/releases) | When available | See the prerelease guide below for testing upcoming changes. |
 
 To test a fix on the development channel, follow the [illustrated prerelease guide](#install-a-prerelease).
@@ -570,12 +587,15 @@ to create a second calling identity and add its card:
 | Release | Create the second phone or account | Configure each **VoIP Stack** card |
 | --- | --- | --- |
 | Previous **2026.11.0** | **Add phone**, keep **Phone type** at `browser`, then complete **Home Assistant softphone**. | Choose **Home Assistant softphone** mode, then select the phone by name in **Home Assistant phone**. |
-| **2026.12** | **Add SIP account** | Choose **SIP account** mode, then select the account's Device in **SIP account**. **VoIP Dashboard** uses **Calling phone** instead. |
+| **2026.12** | **+ SIP account** | Choose **SIP account** mode, then select the account's Device in **SIP account**. **VoIP Dashboard** uses **Calling phone** instead. |
 
-Give each phone or account a recognizable name and optional extension. Open its
-card on a separate device or browser session, allow microphone access and call
-the other phone from the shared phonebook. Answer, speak in both directions,
-hang up and call again.
+For your first call, open **Office (102)** on your computer and **Kitchen (101)**
+in the Companion app on your phone. Allow microphone access on both. Call
+**101** from the computer and press **Answer** on the phone.
+
+**Using one computer?** Open Office in Chrome and Kitchen in Firefox.
+A browser tab handles one call at a time. Switching dashboard views in the
+calling tab keeps the call active, so you cannot answer it there.
 
 The cards register automatically. Keep the default network settings unless
 another service conflicts; see the [deployment guide](docs/DEPLOYMENT_GUIDE.md)

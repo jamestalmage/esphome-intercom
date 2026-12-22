@@ -7,16 +7,31 @@
 
 from __future__ import annotations
 
+import binascii
 import csv
 import hashlib
 import io
 import quopri
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from .model import MANUAL_SOURCE, Contact, ContactNumber
+from .model import MANUAL_SOURCE, Contact, ContactNumber, ShareOverride
 from .numbers import with_e164
+from .portable import (
+    CSV_ENABLED,
+    CSV_ID,
+    CSV_KIND,
+    CSV_REFERENCE,
+    CSV_SHARE,
+    VCARD_DISPLAY,
+    VCARD_ENABLED,
+    VCARD_EXTENSION,
+    VCARD_KIND,
+    VCARD_REFERENCE,
+    VCARD_SHARE,
+    csv_original,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +45,14 @@ class ParsedCard:
     is_group: bool = False
     group_members: tuple[str, ...] = ()
     etag: str = ""
+    # The first embedded photo, still encoded as the card sent it.
+    photo: bytes = b""
+    extension: str = ""
+    # Match read-only exports in the panel. Never interpret these as device settings.
+    voip_reference: str = ""
+    voip_kind: str = ""
+    voip_enabled: bool = True
+    voip_share_override: ShareOverride = "inherit"
 
 
 _LABELS = {
@@ -41,6 +64,8 @@ _LABELS = {
     "business": "work",
 }
 _UUID_PREFIX = "urn:uuid:"
+# An embedded photo larger than this is ignored, before it is decoded.
+MAX_PHOTO_INPUT = 5 * 1024 * 1024
 
 
 def _uid_key(uid: str) -> str:
@@ -65,6 +90,22 @@ def _label(types: Iterable[str]) -> str:
 
 def _has_digit(text: str) -> bool:
     return any(ch.isdigit() for ch in text)
+
+
+def _sharing(
+    kind: str, reference: str, enabled: str | None, override: str | None,
+) -> tuple[bool, ShareOverride]:
+    """Keep foreign imports unchanged. A partial panel record must never become public."""
+    if reference or (not kind and enabled is None and override is None):
+        return True, "inherit"
+    if kind == "address_book" and enabled in ("TRUE", "FALSE"):
+        if override == "inherit":
+            return enabled == "TRUE", "inherit"
+        if override == "share":
+            return enabled == "TRUE", "share"
+        if override == "hide":
+            return enabled == "TRUE", "hide"
+    return False, "hide"
 
 
 def _unescape(text: str) -> str:
@@ -131,6 +172,17 @@ class _Prop:
     name: str
     params: dict[str, list[str]]
     value: str
+    group: str
+
+
+def _typed_value(props: list[_Prop], name: str, value_type: str) -> str | None:
+    """Distinguish an absent field from a malformed or repeated privacy setting."""
+    found = [prop for prop in props if prop.name == name]
+    if not found:
+        return None
+    if len(found) != 1 or [v.lower() for v in found[0].params.get("VALUE", [])] != [value_type]:
+        return ""
+    return found[0].value
 
 
 def _split_params(text: str) -> list[str]:
@@ -154,7 +206,7 @@ def _parse_line(line: str) -> _Prop | None:
     if not sep:
         return None
     pieces = _split_params(head)
-    name = pieces[0].rsplit(".", 1)[-1].strip().upper()
+    group, _, name = pieces[0].strip().upper().rpartition(".")
     if not name:
         return None
     params: dict[str, list[str]] = {}
@@ -174,7 +226,7 @@ def _parse_line(line: str) -> _Prop | None:
             value = quopri.decodestring(value.encode("latin-1", "replace")).decode(
                 "utf-8", "replace"
             )
-    return _Prop(name, params, value)
+    return _Prop(name, params, value, group)
 
 
 def _tel_raw(prop: _Prop) -> str:
@@ -190,17 +242,50 @@ def _tel_raw(prop: _Prop) -> str:
     return value.strip()
 
 
+def _photo(prop: _Prop) -> bytes:
+    """The bytes of an inline ``PHOTO``: vCard 3.0 ``ENCODING=b`` or a 4.0 ``data:`` URI.
+
+    A photo by reference (a URL) is never fetched. Oversized or undecodable data is
+    ignored, so a bad photo never costs the rest of the card.
+    """
+    value = prop.value.strip()
+    encodings = {e.lower() for e in prop.params.get("ENCODING", [])}
+    if value.lower().startswith("data:"):
+        header, comma, value = value.partition(",")
+        if not comma or not header.lower().endswith(";base64"):
+            return b""
+    elif not encodings & {"b", "base64"}:
+        return b""
+    text = "".join(value.split())
+    if len(text) > MAX_PHOTO_INPUT * 4 // 3 + 4:
+        return b""
+    try:
+        data = binascii.a2b_base64(text, strict_mode=True)
+    except (binascii.Error, ValueError):
+        return b""
+    return data if 0 < len(data) <= MAX_PHOTO_INPUT else b""
+
+
 def _build_card(props: list[_Prop]) -> ParsedCard:
-    fn = family = given = org = uid = kind = ""
+    fn = family = given = org = uid = kind = extension = ""
+    voip_reference = voip_kind = ""
     numbers: list[ContactNumber] = []
     sips: list[str] = []
     categories: set[str] = set()
     members: list[str] = []
+    photo = b""
+    labels = {
+        p.group: _unescape(p.value).strip()
+        for p in props
+        if p.group and p.name == "X-ABLABEL" and not p.value.startswith("_$!<")
+    }
     for prop in props:
         name = prop.name
         if name == "UID":
             uid = prop.value.strip()
-        elif name == "FN":
+            if any(v.lower() == "text" for v in prop.params.get("VALUE", [])):
+                uid = _unescape(uid)
+        elif name == "FN" and prop.params.get(VCARD_DISPLAY) != ["1"]:
             fn = _unescape(prop.value).strip()
         elif name == "N":
             parts = _split_unescaped(prop.value, ";")
@@ -208,13 +293,24 @@ def _build_card(props: list[_Prop]) -> ParsedCard:
             given = _unescape(parts[1]).strip() if len(parts) > 1 else ""
         elif name == "ORG":
             org = _unescape(_split_unescaped(prop.value, ";")[0]).strip()
+        elif name == VCARD_KIND:
+            voip_kind = _unescape(prop.value).strip()
+        elif name == VCARD_REFERENCE:
+            voip_reference = _unescape(prop.value).strip()
         elif name == "TEL":
+            if prop.params.get(VCARD_EXTENSION) == ["1"]:
+                extension = _unescape(prop.value).strip()
+                continue
+            if prop.value.strip().lower().startswith(("sip:", "sips:")):
+                sips.append(prop.value.strip())
+                continue
             raw = _tel_raw(prop)
             if not raw or not _has_digit(raw):
                 continue
             types = [t for v in prop.params.get("TYPE", []) for t in v.split(",")]
             preferred = any(t.lower() == "pref" for t in types) or "PREF" in prop.params
-            numbers.append(ContactNumber(raw=raw, label=_label(types), preferred=preferred))
+            label = labels.get(prop.group) or _label(types)
+            numbers.append(ContactNumber(raw=raw, label=label, preferred=preferred))
         elif name == "IMPP":
             value = prop.value.strip()
             if value.lower().startswith(("sip:", "sips:")):
@@ -227,6 +323,8 @@ def _build_card(props: list[_Prop]) -> ParsedCard:
             categories.update(
                 _unescape(c).strip() for c in _split_unescaped(prop.value, ",") if c.strip()
             )
+        elif name == "PHOTO" and not photo:
+            photo = _photo(prop)
         elif name == "X-ADDRESSBOOKSERVER-KIND":
             kind = prop.value.strip().lower()
         elif name == "X-ADDRESSBOOKSERVER-MEMBER":
@@ -237,15 +335,25 @@ def _build_card(props: list[_Prop]) -> ParsedCard:
                 members.append(value)
     name = fn or " ".join(p for p in (given, family) if p)
     nums = tuple(numbers)
+    enabled, override = _sharing(
+        voip_kind, voip_reference,
+        _typed_value(props, VCARD_ENABLED, "boolean"), _typed_value(props, VCARD_SHARE, "text"),
+    )
     return ParsedCard(
         uid=uid or _fallback_uid(fn or name, nums),
         name=name,
         organization=org,
         numbers=nums,
         sip_uris=tuple(sips),
+        extension=extension,
+        voip_reference=voip_reference,
+        voip_kind=voip_kind,
+        voip_enabled=enabled,
+        voip_share_override=override,
         categories=frozenset(categories),
         is_group=kind == "group",
         group_members=tuple(members),
+        photo=photo,
     )
 
 
@@ -302,7 +410,9 @@ _OUTLOOK_PHONES = {
     "phone": ("other", False),
     "telephone": ("other", False),
 }
-_GOOGLE_PHONE = re.compile(r"^phone (\d+) - (value|type|label)$")
+_GOOGLE_PHONE = re.compile(r"^phone (\d+) - (value|type|label|preferred)$")
+_SIP_URI = re.compile(r"^sip(?:[ _]uri)?(?: \d+)?$")
+_PORTABLE_HEADERS = {key.lower() for key in (CSV_ID, CSV_REFERENCE, CSV_ENABLED, CSV_SHARE)}
 
 
 def _first(row: dict[str, str], cols: tuple[str, ...]) -> str:
@@ -318,10 +428,22 @@ def _csv_values(text: str) -> list[str]:
 
 
 def _csv_card(row: dict[str, str]) -> ParsedCard | None:
+    portable = not _PORTABLE_HEADERS.isdisjoint(row)
+    if portable:
+        row = {key: csv_original(value) for key, value in row.items()}
+    reference = row.get(CSV_REFERENCE.lower(), "").strip() if portable else ""
+    kind = row.get(CSV_KIND.lower(), "").strip() if portable else ""
+    enabled, override = _sharing(
+        kind, reference,
+        row.get(CSV_ENABLED.lower(), "") if portable else None,
+        row.get(CSV_SHARE.lower(), "") if portable else None,
+    )
     name = _first(row, _NAME_COLS) or " ".join(
         p for p in (_first(row, _GIVEN_COLS), _first(row, _FAMILY_COLS)) if p
     )
     org = _first(row, _ORG_COLS)
+    extension = _first(row, ("extension",))
+    sips = tuple(value.strip() for key, value in row.items() if _SIP_URI.match(key) and value.strip())
     numbers: list[ContactNumber] = []
     indexed: dict[str, dict[str, str]] = {}
     for key, value in row.items():
@@ -335,6 +457,13 @@ def _csv_card(row: dict[str, str]) -> ParsedCard | None:
                     numbers.append(ContactNumber(raw=raw, label=label, preferred=preferred))
     for _, fields in sorted(indexed.items(), key=lambda kv: int(kv[0])):
         label_text = (fields.get("type") or fields.get("label", "")).strip()
+        if portable:
+            raw = fields.get("value", "").strip()
+            if _has_digit(raw):
+                numbers.append(ContactNumber(
+                    raw=raw, label=label_text or "other", preferred=fields.get("preferred") == "1"
+                ))
+            continue
         preferred = label_text.startswith("*")
         label = _label(re.split(r"[ :,]+", label_text.lstrip("*").strip().lower()))
         for raw in _csv_values(fields.get("value", "")):
@@ -342,26 +471,37 @@ def _csv_card(row: dict[str, str]) -> ParsedCard | None:
                 numbers.append(ContactNumber(raw=raw, label=label, preferred=preferred))
     categories: set[str] = set()
     for col in _CATEGORY_COLS:
+        if portable:
+            categories.update(
+                _unescape(item) for item in _split_unescaped(row.get(col, ""), ";") if item
+            )
+            continue
         for item in re.split(r":::|;", row.get(col, "")):
             item = item.strip()
             if item.startswith("*"):  # Google system labels: * myContacts, * starred
                 continue
             if item:
                 categories.add(item)
-    if not (name or org or numbers):
+    if not (name or org or numbers or extension or sips or reference):
         return None
     nums = tuple(numbers)
     return ParsedCard(
-        uid=_fallback_uid(name, nums),
+        uid=row.get(CSV_ID.lower(), "").strip() or _fallback_uid(name, nums),
         name=name,
         organization=org,
         numbers=nums,
+        sip_uris=sips,
+        extension=extension,
+        voip_reference=reference,
+        voip_kind=kind,
+        voip_enabled=enabled,
+        voip_share_override=override,
         categories=frozenset(categories),
     )
 
 
 def parse_contacts_csv(text: str) -> tuple[list[ParsedCard], list[str]]:
-    """Parse a Google or Outlook contacts CSV export."""
+    """Parse a VoIP Stack, Google or Outlook contacts CSV export."""
     cards: list[ParsedCard] = []
     errors: list[str] = []
     reader = csv.reader(io.StringIO((text or "").lstrip("\ufeff"), newline=""))
@@ -372,6 +512,7 @@ def parse_contacts_csv(text: str) -> tuple[list[ParsedCard], list[str]]:
     except csv.Error as err:
         return cards, [f"csv header: {err}"]
     keys = [h.strip().lower() for h in header]
+    ambiguous = any(keys.count(key) > 1 for key in _PORTABLE_HEADERS)
     line = 1
     while True:
         try:
@@ -385,6 +526,8 @@ def parse_contacts_csv(text: str) -> tuple[list[ParsedCard], list[str]]:
         line += 1
         try:
             row = {k: v for k, v in zip(keys, values, strict=False)}
+            if ambiguous:
+                row[CSV_ENABLED.lower()] = ""
             card = _csv_card(row)
         except Exception as err:  # noqa: BLE001
             errors.append(f"csv row {line}: {err}")
@@ -395,9 +538,16 @@ def parse_contacts_csv(text: str) -> tuple[list[ParsedCard], list[str]]:
 
 
 def cards_to_contacts(
-    cards: Iterable[ParsedCard], *, source_id: str, region: str
+    cards: Iterable[ParsedCard],
+    *,
+    source_id: str,
+    region: str,
+    photo_for: Callable[[ParsedCard], str] | None = None,
 ) -> list[Contact]:
-    """Drop group cards, fold their names into member categories, build contacts."""
+    """Drop group cards, fold their names into member categories, build contacts.
+
+    ``photo_for`` maps a card to its stored photo id; without it no contact has a photo.
+    """
     cards = list(cards)
     memberships: dict[str, set[str]] = {}
     for card in cards:
@@ -422,9 +572,13 @@ def cards_to_contacts(
                 organization=card.organization,
                 numbers=with_e164(card.numbers, region),
                 sip_uris=card.sip_uris,
+                extension=card.extension,
                 categories=card.categories | frozenset(groups),
+                enabled=card.voip_enabled if source_id == MANUAL_SOURCE else True,
+                share_override=card.voip_share_override if source_id == MANUAL_SOURCE else "inherit",
                 remote_uid=card.uid,
                 remote_etag=card.etag,
+                photo=photo_for(card) if photo_for is not None else "",
             )
         )
     return contacts

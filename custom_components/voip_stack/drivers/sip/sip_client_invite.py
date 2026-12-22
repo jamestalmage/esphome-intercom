@@ -40,7 +40,7 @@ class SipInviteTransactions:
 
     def _build_pending_invite(self) -> bytes:
         """Build the current initial-dialog INVITE transaction request."""
-        return InviteExchange.compose_request(
+        request = InviteExchange.compose_request(
             request_uri=self._pending_request_uri,
             route_set=self._preloaded_route_set(),
             local_uri=self._pending_local_uri,
@@ -53,13 +53,19 @@ class SipInviteTransactions:
             local_name=self.local_name,
             target_display_name=self._pending_target_display,
             answer_mode=getattr(self, "_pending_answer_mode", ""),
+            caller_icon=self.caller_icon,
             max_forwards=self.max_forwards,
             authorization_headers=tuple(
                 (header, value)
                 for header, (_challenge, value, _count) in self._pending_invite_auth.items()
             ),
         )
-
+        # An unsigned offer may have been compacted to keep a caller icon.
+        # Further transactions must use the exact description we sent.
+        if self.caller_icon and not request.endswith(self._pending_invite_body):
+            self._pending_invite_body = sip.parse_message(request).body
+            self._local_sdp_body = self._pending_invite_body.decode("utf-8")
+        return request
 
     def _effective_invite_size_policy(self):
         policy = self.invite_size_policy

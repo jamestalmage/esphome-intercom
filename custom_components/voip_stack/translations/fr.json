@@ -105,7 +105,7 @@
       },
       "assist": {
         "title": "Extension de l'assistant vocal",
-        "description": "Choisissez l'extension SIP et le pipeline Assist de Home Assistant utilisés pour les appels téléphoniques. VoIP Stack ouvre la conversation avec un message utilisateur du type `Incoming SIP call from \"Daniele\".` Configurez le comportement téléphonique dans le champ Instructions ou prompt de l'agent de conversation sélectionné, sous Paramètres > Appareils et services > l'intégration de l'agent > Configurer. Exemple d'instructions : `When you receive a message beginning with \"Incoming SIP call from\", treat it as a live phone call. Greet the caller once, act as a concise receptionist, and do not repeat their name in every reply.` Humeur sympathique : `During SIP calls, sound cheerful and informal while remaining concise and helpful.` Humeur exécrable : `Hi. I don't give a s**t, so please go f**k yourself.`",
+        "description": "Choisissez l'extension SIP et le pipeline Assist de Home Assistant utilisés pour les appels téléphoniques. Si les détails avancés de l'appel sont activés, VoIP Stack ouvre la conversation avec un message utilisateur du type `Incoming SIP call from \"Daniele\".` Configurez le comportement téléphonique dans le champ Instructions ou prompt de l'agent de conversation sélectionné, sous Paramètres > Appareils et services > l'intégration de l'agent > Configurer. Exemple d'instructions : `When you receive a message beginning with \"Incoming SIP call from\", treat it as a live phone call. Greet the caller once, act as a concise receptionist, and do not repeat their name in every reply.` Humeur sympathique : `During SIP calls, sound cheerful and informal while remaining concise and helpful.` Humeur exécrable : `Hi. I don't give a s**t, so please go f**k yourself.`",
         "data": {
           "assist_extension": "Extension de l'assistant vocal",
           "assist_pipeline": "Pipeline de l'assistant vocal",
@@ -114,7 +114,7 @@
         "data_description": {
           "assist_extension": "Extension numérique de 1 à 255 chiffres, unique parmi les comptes, les contacts et les groupes.",
           "assist_pipeline": "Pipeline Assist utilisé pour la reconnaissance vocale, la conversation et la synthèse vocale lors des appels téléphoniques.",
-          "assist_advanced_call_context": "Ajoute une fois au message utilisateur initial l'identifiant de l'appelant, la correspondance dans l'annuaire, la source et l'extension appelée. Ces valeurs sont des métadonnées d'appel non fiables et une correspondance dans l'annuaire ne constitue pas une authentification."
+          "assist_advanced_call_context": "Si cette option est désactivée, Assist écoute l'appelant sans recevoir de message initial. Si elle est activée, VoIP Stack envoie une seule fois, à la connexion, le nom et l'identifiant de l'appelant, la correspondance dans l'annuaire, la source et l'extension appelée. Ces informations ne sont pas fiables. Une correspondance dans l'annuaire ne constitue pas une authentification."
         }
       },
       "trunk": {
@@ -407,7 +407,8 @@
           "username": "SIP username",
           "password": "SIP password",
           "companion_receivers": "Téléphones Companion",
-          "physical_bindings": "Physical phones"
+          "physical_bindings": "Physical phones",
+          "person": "Personne associée"
         },
         "data_description": {
           "name": "Name shown for this account in Home Assistant and the directory.",
@@ -415,7 +416,8 @@
           "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
           "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
           "companion_receivers": "**Aucun téléphone à sélectionner ?** Dans Companion Phone, ouvrez **Paramètres > Application Companion > votre serveur > Sécurité > Incoming calls**. Activez cette option et autorisez les notifications et le microphone. Fermez puis rouvrez ce formulaire pour actualiser la liste.\n\nFaire sonner ces appareils avec l'application Companion pour les appels audio. Chaque téléphone répond manuellement et peut partager ce compte avec d'autres clients.\n\nL'application officielle Home Assistant ne prend pas encore en charge les appels natifs. Notre version Android, [Companion Phone (APK)](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), reprend l'application officielle et y ajoute les appels VoIP Stack. Le téléphone peut sonner même si l'écran est verrouillé, comme avec WhatsApp. Vous pouvez aussi répondre avec le kit mains libres Bluetooth de votre voiture.\n\nL'APK est signé, mais Android peut demander une autorisation pour l'installer en dehors de Google Play. Les deux applications peuvent coexister. Si Companion Phone vous suffit, utiliser une seule application économise les ressources du téléphone.",
-          "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+          "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account.",
+          "person": "Associez ce compte à une personne de Home Assistant, même sans photo. Sa photo locale peut apparaître dans l'annuaire si elle est disponible. Les appareils Companion se choisissent séparément."
         },
         "sections": {
           "routing": {
@@ -460,7 +462,7 @@
             "data": {
               "outbound_caller_id": "Outgoing caller number",
               "outbound_caller_name": "Outgoing caller name",
-              "allow_external_calls": "Can call external numbers",
+              "allow_external_calls": "Peut appeler des numéros externes",
               "external_call_allowed_numbers": "Numéros autorisés par exception"
             },
             "data_description": {
@@ -579,7 +581,8 @@
       "voicemail_stt_unsupported": "Choisissez un moteur disponible compatible avec la langue sélectionnée et le son PCM mono à 16 kHz.",
       "voicemail_stt_in_use": "Certaines boîtes utilisent ces valeurs. Désactivez leur transcription ou attribuez à chacune un moteur et une langue avant de vider les deux champs.",
       "phone_transcription_requires_voicemail": "Activez d'abord la messagerie vocale.",
-      "phone_transcription_unavailable": "Choisissez un moteur et une langue compatibles dans Reconfigurer > Transcription des messages vocaux ou vérifiez les paramètres de cette boîte."
+      "phone_transcription_unavailable": "Choisissez un moteur et une langue compatibles dans Reconfigurer > Transcription des messages vocaux ou vérifiez les paramètres de cette boîte.",
+      "invalid_account_person": "Choisissez une personne de Home Assistant ou effacez le champ."
     },
     "abort": {
       "reconfigure_successful": "VoIP Stack reconfiguré avec succès.",
@@ -613,14 +616,15 @@
         },
         "sip_account": {
           "title": "Compte SIP",
-          "description": "Créez des identifiants pour n'importe quel téléphone ou softphone SIP/RTP standard. Aucun comportement propre à un fabricant n'est utilisé.",
+          "description": "Configurez les identifiants SIP et choisissez les téléphones et les applications qui partagent ce compte.",
           "data": {
             "name": "Nom du compte",
             "extension": "Extension",
             "username": "Identifiant SIP",
             "password": "Mot de passe SIP",
             "companion_receivers": "Téléphones Companion",
-            "physical_bindings": "Physical phones"
+            "physical_bindings": "Téléphones physiques",
+            "person": "Personne associée"
           },
           "data_description": {
             "name": "Name shown for this account in Home Assistant and the directory.",
@@ -628,7 +632,8 @@
             "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
             "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
             "companion_receivers": "**Aucun téléphone à sélectionner ?** Dans Companion Phone, ouvrez **Paramètres > Application Companion > votre serveur > Sécurité > Incoming calls**. Activez cette option et autorisez les notifications et le microphone. Fermez puis rouvrez ce formulaire pour actualiser la liste.\n\nFaire sonner ces appareils avec l'application Companion pour les appels audio. Chaque téléphone répond manuellement et peut partager ce compte avec d'autres clients.\n\nL'application officielle Home Assistant ne prend pas encore en charge les appels natifs. Notre version Android, [Companion Phone (APK)](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), reprend l'application officielle et y ajoute les appels VoIP Stack. Le téléphone peut sonner même si l'écran est verrouillé, comme avec WhatsApp. Vous pouvez aussi répondre avec le kit mains libres Bluetooth de votre voiture.\n\nL'APK est signé, mais Android peut demander une autorisation pour l'installer en dehors de Google Play. Les deux applications peuvent coexister. Si Companion Phone vous suffit, utiliser une seule application économise les ressources du téléphone.",
-            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+            "physical_bindings": "Ajoutez un téléphone ESPHome à ce compte. Pour conserver les deux numéros internes, sélectionnez le même téléphone sur le second compte si une ligne est libre. Pour le déplacer, retirez-le d'abord de son ancien compte. ESPHome choisit le transport automatiquement.",
+            "person": "Associez ce compte à une personne de Home Assistant, même sans photo. Sa photo locale peut apparaître dans l'annuaire si elle est disponible. Les appareils Companion se choisissent séparément."
           },
           "sections": {
             "routing": {
@@ -673,7 +678,7 @@
               "data": {
                 "outbound_caller_id": "Outgoing caller number",
                 "outbound_caller_name": "Outgoing caller name",
-                "allow_external_calls": "Can call external numbers",
+                "allow_external_calls": "Peut appeler des numéros externes",
                 "external_call_allowed_numbers": "Numéros autorisés par exception"
               },
               "data_description": {
@@ -713,7 +718,8 @@
             "username": "SIP username",
             "password": "SIP password",
             "companion_receivers": "Téléphones Companion",
-            "physical_bindings": "Physical phones"
+            "physical_bindings": "Téléphones physiques",
+            "person": "Personne associée"
           },
           "data_description": {
             "name": "Name shown for this account in Home Assistant and the directory.",
@@ -721,7 +727,8 @@
             "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
             "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
             "companion_receivers": "**Aucun téléphone à sélectionner ?** Dans Companion Phone, ouvrez **Paramètres > Application Companion > votre serveur > Sécurité > Incoming calls**. Activez cette option et autorisez les notifications et le microphone. Fermez puis rouvrez ce formulaire pour actualiser la liste.\n\nFaire sonner ces appareils avec l'application Companion pour les appels audio. Chaque téléphone répond manuellement et peut partager ce compte avec d'autres clients.\n\nL'application officielle Home Assistant ne prend pas encore en charge les appels natifs. Notre version Android, [Companion Phone (APK)](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), reprend l'application officielle et y ajoute les appels VoIP Stack. Le téléphone peut sonner même si l'écran est verrouillé, comme avec WhatsApp. Vous pouvez aussi répondre avec le kit mains libres Bluetooth de votre voiture.\n\nL'APK est signé, mais Android peut demander une autorisation pour l'installer en dehors de Google Play. Les deux applications peuvent coexister. Si Companion Phone vous suffit, utiliser une seule application économise les ressources du téléphone.",
-            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+            "physical_bindings": "Ajoutez un téléphone ESPHome à ce compte. Pour conserver les deux numéros internes, sélectionnez le même téléphone sur le second compte si une ligne est libre. Pour le déplacer, retirez-le d'abord de son ancien compte. ESPHome choisit le transport automatiquement.",
+            "person": "Associez ce compte à une personne de Home Assistant, même sans photo. Sa photo locale peut apparaître dans l'annuaire si elle est disponible. Les appareils Companion se choisissent séparément."
           },
           "sections": {
             "routing": {
@@ -766,7 +773,7 @@
               "data": {
                 "outbound_caller_id": "Outgoing caller number",
                 "outbound_caller_name": "Outgoing caller name",
-                "allow_external_calls": "Can call external numbers",
+                "allow_external_calls": "Peut appeler des numéros externes",
                 "external_call_allowed_numbers": "Numéros autorisés par exception"
               },
               "data_description": {
@@ -816,11 +823,16 @@
         "phone_mailbox_required": "Choose an account with voicemail enabled.",
         "invalid_external_number": "Saisissez un numéro par ligne avec des chiffres et un éventuel + initial.",
         "phone_transcription_requires_voicemail": "Activez d'abord la messagerie vocale.",
-        "phone_transcription_unavailable": "Choisissez un moteur et une langue compatibles dans Reconfigurer > Transcription des messages vocaux ou vérifiez les paramètres de cette boîte."
+        "phone_transcription_unavailable": "Choisissez un moteur et une langue compatibles dans Reconfigurer > Transcription des messages vocaux ou vérifiez les paramètres de cette boîte.",
+        "esphome_binding_invalid": "Ce téléphone ESPHome est indisponible ou son affectation a changé. Rouvrez le compte et vérifiez le téléphone sélectionné.",
+        "esphome_binding_rename": "Enregistrez le changement d'identifiant SIP séparément de l'affectation du téléphone ESPHome.",
+        "esphome_binding_multiple": "Sélectionnez un seul téléphone ESPHome par compte SIP. Vous pouvez aussi ajouter des téléphones de bureau.",
+        "invalid_account_person": "Choisissez une personne de Home Assistant ou effacez le champ."
       },
       "abort": {
         "reconfigure_successful": "Téléphone reconfiguré avec succès.",
         "already_configured": "Ce téléphone existe déjà.",
+        "account_changed": "Ce compte SIP a été modifié ou supprimé pendant la saisie. Rouvrez le compte pour vérifier ses réglages.",
         "phone_configured": "SIP account configured."
       }
     },
@@ -848,12 +860,14 @@
             "number": "Numéro externe",
             "sip_uri": "Adresse SIP",
             "fallback_destination": "Destination si l'appel n'est pas pris en charge",
-            "timeout": "Attendre une automatisation"
+            "timeout": "Attendre une automatisation",
+            "media_player": "Lecteur multimédia"
           },
           "data_description": {
             "extension": "Laissez vide pour joindre le contact par son nom dans l'annuaire.",
             "fallback_destination": "Si aucune automatisation ne traite l'appel, renvoyez-le ici. Laissez vide pour terminer l'appel.",
-            "timeout": "Nombre de secondes avant le repli si aucune automatisation ne prend le contrôle de l'appel. Il ne s'agit pas d'une durée de sonnerie."
+            "timeout": "Nombre de secondes avant le repli si aucune automatisation ne prend le contrôle de l'appel. Il ne s'agit pas d'une durée de sonnerie.",
+            "media_player": "Choisissez le lecteur pour une annonce en direct à sens unique. Laissez le numéro et l'adresse SIP vides."
           },
           "sections": {
             "compatibility": {
@@ -1286,7 +1300,8 @@
             "username": "SIP username",
             "password": "SIP password",
             "companion_receivers": "Téléphones Companion",
-            "physical_bindings": "Physical phones"
+            "physical_bindings": "Physical phones",
+            "person": "Personne associée"
           },
           "data_description": {
             "name": "Name shown for this account in Home Assistant and the directory.",
@@ -1294,7 +1309,8 @@
             "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
             "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
             "companion_receivers": "**Aucun téléphone à sélectionner ?** Dans Companion Phone, ouvrez **Paramètres > Application Companion > votre serveur > Sécurité > Incoming calls**. Activez cette option et autorisez les notifications et le microphone. Fermez puis rouvrez ce formulaire pour actualiser la liste.\n\nFaire sonner ces appareils avec l'application Companion pour les appels audio. Chaque téléphone répond manuellement et peut partager ce compte avec d'autres clients.\n\nL'application officielle Home Assistant ne prend pas encore en charge les appels natifs. Notre version Android, [Companion Phone (APK)](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), reprend l'application officielle et y ajoute les appels VoIP Stack. Le téléphone peut sonner même si l'écran est verrouillé, comme avec WhatsApp. Vous pouvez aussi répondre avec le kit mains libres Bluetooth de votre voiture.\n\nL'APK est signé, mais Android peut demander une autorisation pour l'installer en dehors de Google Play. Les deux applications peuvent coexister. Si Companion Phone vous suffit, utiliser une seule application économise les ressources du téléphone.",
-            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account.",
+            "person": "Associez ce compte à une personne de Home Assistant, même sans photo. Sa photo locale peut apparaître dans l'annuaire si elle est disponible. Les appareils Companion se choisissent séparément."
           },
           "sections": {
             "routing": {
@@ -1339,7 +1355,7 @@
               "data": {
                 "outbound_caller_id": "Outgoing caller number",
                 "outbound_caller_name": "Outgoing caller name",
-                "allow_external_calls": "Can call external numbers",
+                "allow_external_calls": "Peut appeler des numéros externes",
                 "external_call_allowed_numbers": "Numéros autorisés par exception"
               },
               "data_description": {
@@ -1420,7 +1436,8 @@
         "invalid_phone_admin_credentials": "Enter valid administrative credentials for this phone.",
         "invalid_external_number": "Saisissez un numéro par ligne avec des chiffres et un éventuel + initial.",
         "phone_transcription_requires_voicemail": "Activez d'abord la messagerie vocale.",
-        "phone_transcription_unavailable": "Choisissez un moteur et une langue compatibles dans Reconfigurer > Transcription des messages vocaux ou vérifiez les paramètres de cette boîte."
+        "phone_transcription_unavailable": "Choisissez un moteur et une langue compatibles dans Reconfigurer > Transcription des messages vocaux ou vérifiez les paramètres de cette boîte.",
+        "invalid_account_person": "Choisissez une personne de Home Assistant ou effacez le champ."
       },
       "abort": {
         "configure_pbx_first": "Configure the PBX and enable physical phone provisioning first.",
@@ -1512,7 +1529,8 @@
     "contact_type": {
       "options": {
         "contact": "Numéro ou adresse SIP",
-        "automation": "Automatisation"
+        "automation": "Automatisation",
+        "media": "Média"
       }
     },
     "dtmf_result": {
@@ -1670,7 +1688,7 @@
     "account_physical_bindings": {
       "fields": {
         "transport": "Transport",
-        "binding": "Physical phone and line"
+        "binding": "Téléphone physique et ligne"
       }
     },
     "group_members": {
@@ -1850,7 +1868,7 @@
     },
     "default_trunk_missing": {
       "title": "Choisissez le trunk SIP sortant par défaut",
-      "description": "Aucun trunk existant n'est sélectionné comme trunk par défaut. Ouvrez VoIP Stack, reconfigurez la ligne souhaitée et activez « Utiliser comme trunk sortant par défaut ». Vous pouvez aussi sélectionner une ligne dans les options du téléphone ou dans l'action d'appel. Supprimer une ligne ne sélectionne jamais silencieusement un autre fournisseur."
+      "description": "Aucun trunk existant n'est sélectionné comme trunk par défaut. Ouvrez VoIP Stack, reconfigurez la ligne souhaitée et activez « Connexion sortante par défaut ». Vous pouvez aussi sélectionner une ligne dans les options du téléphone ou dans l'action d'appel. Supprimer une ligne ne sélectionne jamais silencieusement un autre fournisseur."
     },
     "duplicate_extensions": {
       "title": "Extensions de téléphone en double",
@@ -2241,6 +2259,9 @@
     },
     "collected_external_destination_denied": {
       "message": "The collected digits select an outgoing trunk. Choose a local extension, or enable Allow external numbers on this action only if callers should be allowed to dial out."
+    },
+    "invalid_account_person": {
+      "message": "Choisissez une personne de Home Assistant ou effacez le champ."
     }
   },
   "entity": {
@@ -2265,6 +2286,29 @@
           "in_call": "En communication",
           "held": "En attente",
           "terminating": "Fin en cours"
+        }
+      },
+      "esphome_line": {
+        "name": "Ligne SIP {username} ({line})",
+        "state": {
+          "connected": "Enregistrée",
+          "disconnected": "Non enregistrée",
+          "connecting": "Enregistrement en cours",
+          "disconnecting": "Désinscription en cours"
+        },
+        "state_attributes": {
+          "line_id": {
+            "name": "Identifiant de ligne"
+          },
+          "username": {
+            "name": "Nom d'utilisateur SIP"
+          },
+          "registrar": {
+            "name": "Serveur d'enregistrement SIP"
+          },
+          "selected": {
+            "name": "Ligne par défaut"
+          }
         }
       },
       "physical_phone_provisioning": {
@@ -2322,6 +2366,9 @@
       },
       "service_enabled": {
         "name": "Enabled"
+      },
+      "phone_endpoint_allow_external_calls": {
+        "name": "Peut appeler des numéros externes"
       }
     },
     "binary_sensor": {
@@ -3762,6 +3809,10 @@
         "ring_group": {
           "name": "Ring groups",
           "description": "Add this destination to existing ring groups. The group editor keeps the ordered member list."
+        },
+        "media_player": {
+          "name": "Lecteur multimédia",
+          "description": "Choisissez le lecteur pour une annonce en direct à sens unique. Laissez le numéro et l'adresse SIP vides."
         }
       },
       "sections": {
@@ -3782,7 +3833,7 @@
           "description": "Choose existing groups and whether this destination rings when a conference starts."
         },
         "media": {
-          "name": "Media",
+          "name": "Audio SIP",
           "description": "Manual audio formats and packet limits. Leave empty to negotiate automatically."
         }
       }
@@ -3968,6 +4019,10 @@
         "media_client_id": {
           "name": "Browser document",
           "description": "Select the HA card or popup that owns the active call. Requires that call's ID."
+        },
+        "person": {
+          "name": "Personne associée",
+          "description": "Choisissez une personne de Home Assistant. Omettez ce champ pour conserver l'association actuelle ou utilisez une chaîne vide en YAML pour la supprimer."
         }
       },
       "sections": {
@@ -4014,6 +4069,10 @@
         "ring_group": {
           "name": "Optional Ring Group",
           "description": "Adds this registered SIP endpoint account to one or more ring groups. Use a comma-separated list for multiple groups."
+        },
+        "person": {
+          "name": "Personne associée",
+          "description": "Choisissez une personne de Home Assistant. Omettez ce champ pour conserver l'association actuelle ou utilisez une chaîne vide en YAML pour la supprimer."
         }
       },
       "sections": {
@@ -4065,7 +4124,7 @@
     },
     "list_accounts": {
       "name": "List SIP Endpoint Accounts",
-      "description": "Afficher les comptes SIP locaux, les autorisations d'appel externe et les exceptions sans les mots de passe. Réservé aux administrateurs."
+      "description": "Liste les comptes SIP locaux, les personnes associées, les autorisations d'appels externes et les exceptions par numéro, sans les mots de passe. Réservé aux administrateurs."
     },
     "capture_sip": {
       "name": "Capture SIP signaling",
@@ -4182,7 +4241,7 @@
       "fields": {
         "timeout": {
           "name": "Total waiting limit",
-          "description": "Maximum wait after the call is answered, including pauses between digits. Omit to use the PBX keypad-input limit."
+          "description": "Le délai commence au décrochage et inclut l'annonce et les pauses entre les chiffres. Laissez ce champ vide pour utiliser le délai de saisie du standard téléphonique."
         },
         "max_digits": {
           "name": "Maximum digits",
@@ -4203,6 +4262,22 @@
         "inter_digit_timeout": {
           "name": "Pause between digits",
           "description": "After the first digit, this pause completes the collected input. Defaults to 3 seconds. No end key is required; the total wait limit still applies."
+        },
+        "tts_entity_id": {
+          "name": "Fournisseur de synthèse vocale"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "language": {
+          "name": "Langue",
+          "description": "Laissez ce champ vide pour utiliser la langue par défaut du fournisseur."
+        },
+        "options": {
+          "name": "Options du fournisseur"
+        },
+        "media": {
+          "name": "Fichier audio"
         }
       },
       "sections": {
@@ -4213,6 +4288,10 @@
         "specific_call": {
           "name": "Specific call",
           "description": "Only for manual testing or controlling a different call. Leave empty in an automation started by a native VoIP trigger."
+        },
+        "prompt": {
+          "name": "Annonce facultative",
+          "description": "Choisissez un fournisseur de synthèse vocale et saisissez un message ou sélectionnez un fichier audio. La première touche interrompt l'annonce et compte dans la saisie, sauf s'il s'agit de la touche de fin."
         }
       }
     },

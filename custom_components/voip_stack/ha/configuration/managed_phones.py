@@ -15,6 +15,10 @@ from ...pbx.account.membership import normalize_phone_queues
 CONF_MANAGED_PHONES = "managed_esphome_phones"
 CONF_ESPHOME_ENROLLMENTS = "esphome_sip_enrollments"
 MANAGED_ACCOUNT_ID = "ha"
+# Manual IDs cannot contain a colon. Additional accounts never claim the
+# unique device/route identity used by the handset's original HA line.
+EXTRA_LINE_IDS = ("ha:2", "ha:3", "ha:4")
+EXTRA_LINE = "esphome_line"
 REGISTER_HA_ACCOUNT = "register_ha_account"
 MANAGED_ACTIONS = frozenset({"set_ha_display_name", "set_account", REGISTER_HA_ACCOUNT})
 _UNSET = object()
@@ -86,6 +90,24 @@ class ManagedPhone:
         return record
 
 
+def without_managed_hardware(data):
+    """Detach the transport while keeping account-owned policy and credentials."""
+    fields = {EXTRA_LINE, "device_id", "origin_entry_id", "mac", "route_id", "api_host", "active",
+              "membership_pending", "membership_observed", "managed_esphome", "managed_exclusive"}
+    return {key: value for key, value in data.items() if key not in fields}
+
+
+def bound_handset(data):
+    return data.get("device_id") if data.get("managed_esphome") else data.get(EXTRA_LINE, {}).get("device_id")
+
+
+def additional_accounts(entry, device_id):
+    """The secondary SIP account owns its line and its own credentials."""
+    return {link["id"]: row for row in entry.subentries.values()
+            if row.subentry_type == "phone" and (link := row.data.get(EXTRA_LINE))
+            and link.get("device_id") == device_id and link.get("id") in EXTRA_LINE_IDS}
+
+
 def managed_account_subentries(entry):
     """Index native SIP accounts whose physical owner is an ESPHome device."""
     return {device_id: row for row in getattr(entry, "subentries", {}).values()
@@ -131,6 +153,19 @@ def managed_records(entry, *, subentries=None) -> dict[str, ManagedPhone]:
     return records
 
 
+def managed_enrollment(phone: ManagedPhone, previous: Mapping | None) -> dict[str, object]:
+    """Keep an unfinished reset with its original handset across account changes."""
+    receipt: dict[str, object] = {"origin_entry_id": phone.origin_entry_id, "endpoint_id": phone.endpoint_id}
+    if previous and previous.get("origin_entry_id") == phone.origin_entry_id:
+        if previous.get("line_macs"):
+            receipt["line_macs"] = previous["line_macs"]
+        if "endpoint_id" not in previous or previous.get("select_ha"):
+            receipt["select_ha"] = True
+        if mac := previous.get("release_mac"):
+            receipt["release_mac"] = mac
+    return receipt
+
+
 def save_managed_account(hass, entry, phone, *, username_source=None, row=_UNSET):
     """The subentry owns the credential. Its native unique ID owns the endpoint ID."""
     from types import MappingProxyType
@@ -169,7 +204,7 @@ def save_managed_account(hass, entry, phone, *, username_source=None, row=_UNSET
     # HA permits deletion while this integration is unloaded. Keep enough history
     # to distinguish that choice from first discovery and purge the original endpoint.
     receipts = entry.data.get(CONF_ESPHOME_ENROLLMENTS, {})
-    receipt = {"origin_entry_id": phone.origin_entry_id, "endpoint_id": phone.endpoint_id}
+    receipt = managed_enrollment(phone, receipts.get(phone.device_id))
     if receipts.get(phone.device_id) != receipt:
         hass.config_entries.async_update_entry(entry, data={**entry.data,
             CONF_ESPHOME_ENROLLMENTS: {**receipts, phone.device_id: receipt}})

@@ -220,16 +220,14 @@ during music playback when available.
 <details>
 <summary>Preview Raven and n-IA-hane</summary>
 
-**Raven at rest** The seven-second idle animation shows Raven with a black rose.
-Here is a frame captured on a Spotpear Ball V2 running this release.
+**Raven at rest** Raven lifts a black rose in her steel hand and blows it into dust.
+The animation lasts seven seconds.
 
-![Raven holding a black rose above the clock and status icons](../docs/images/spotpear-raven-rose.jpg)
+![Raven holding a black rose on the round Spotpear Ball V2 display](../docs/images/spotpear-raven-rose.jpg)
 
-The following clips show the earlier animation.
+[Watch the MP4](../docs/images/raven-idle.mp4)
 
-[Watch the earlier MP4](../docs/images/raven-idle.mp4)
-
-![Earlier Raven idle animation](../docs/images/raven-idle.gif)
+![Raven lifting the black rose with her mechanical hand](../docs/images/raven-idle.gif)
 
 **Spotpear Ball V2 between animations**
 
@@ -325,18 +323,19 @@ When you are ready to switch them back to the published form:
 
 ```bash
 ./scripts/yaml_paths.sh main
-./scripts/yaml_paths.sh check --expect remote
+./scripts/yaml_paths.sh check --expect remote --ref main
 ```
 
-Use `dev`, a tag or a temporary branch name instead of `main` only when that ref
-exists in every managed project repository. The script applies the same ref;
-it does not create branches or tags. The camera repository keeps its upstream
-`main`, and the official Voice PE base keeps its own pinned revision. In local
-mode, managed component sources use sibling checkouts. The helper does not
-manage every renderer, screenshot or IDF override. Follow the
-[complete source selection](../docs/DEPLOYMENT_GUIDE.md#esphome-external-components)
-and inspect those additional substitutions explicitly. Review `git diff` after
-switching and keep the release's coordinated source manifest when provided.
+The `main` command reads each repository's `release_tag` from
+[the source catalog](../qualification/sources.json). This also covers
+component defaults in included packages, image URLs and the P4 IDF source.
+When preparing a release, update the package tag and only the component
+tags that changed. The script never creates tags. Use `dev` for rolling
+development sources and `local` for sibling checkouts. An explicit
+`--manifest` replays the exact commits in a release's `coordinated-sources.json`.
+The Voice PE base keeps its upstream revision. Review the
+[component selection](../docs/DEPLOYMENT_GUIDE.md#esphome-external-components)
+and the diff before publishing.
 
 ## Not sure which one to pick?
 

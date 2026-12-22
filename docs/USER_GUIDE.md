@@ -2,15 +2,17 @@
 
 Call the kitchen from a tablet, answer the door from the office or read a
 voicemail while everyone else is asleep. Home Assistant runs the phone system.
-You can make your [first call](#your-first-call) with two browsers on the same
-network. An outside phone line and ESP hardware are optional.
+For your [first call](#your-first-call), call from a computer and answer on
+your phone. You can be on different networks, even in different countries.
+Both devices need access to the same Home Assistant server. An outside phone
+line and ESP hardware are optional.
 
 ## Contents
 
 - **[How the pieces fit together](#how-the-pieces-fit-together)**
-- **[Your first call](#your-first-call)** · [Install Home Assistant VoIP Stack](#install-home-assistant-voip-stack) · [Add more accounts](#add-more-accounts) · [Add the dashboard phone](#add-the-dashboard-phone) · [Make local calls](#make-local-calls)
-- **[Choose your phones](#choose-your-phones)** · [Choose a card view](#choose-a-card-view) · [Read the phone card](#read-the-phone-card) · [Share one account across your phones](#share-one-account-across-your-phones) · [Account availability and closed browsers](#account-availability-and-closed-browsers) · [Receive calls over other Home Assistant views](#receive-calls-over-other-home-assistant-views) · [Android incoming calls](#android-incoming-calls) · [Add an ESPHome phone](#add-an-esphome-phone) · [Register a SIP client or IP phone](#register-a-sip-client-or-ip-phone) · [Mobile SIP](#receive-calls-on-a-sleeping-sip-phone) · [Set up a managed desk phone](#set-up-a-managed-desk-phone) · [Connect a door station](#connect-a-door-station)
-- **[Contacts and directories](#contacts-and-directories)** · [Add a contact](#add-a-contact) · [Import contacts and sync an address book](#import-contacts-and-sync-an-address-book) · [Put the directory on a desk phone](#put-the-directory-on-a-desk-phone) · [Busy lamps on SIP phones](#busy-lamps-on-sip-phones)
+- **[Your first call](#your-first-call)** · [Install Home Assistant VoIP Stack](#install-home-assistant-voip-stack) · [Add more accounts](#add-more-accounts) · [Add the dashboard phone](#add-the-dashboard-phone) · [Call another extension](#call-another-extension)
+- **[Choose your phones](#choose-your-phones)** · [Choose a card view](#choose-a-card-view) · [Read the phone card](#read-the-phone-card) · [Share one account across your phones](#share-one-account-across-your-phones) · [Assign a person](#assign-a-person-to-a-sip-account) · [Account availability and closed browsers](#account-availability-and-closed-browsers) · [Receive calls over other Home Assistant views](#receive-calls-over-other-home-assistant-views) · [Android incoming calls](#android-incoming-calls) · [Add an ESPHome phone](#add-an-esphome-phone) · [Move an ESPHome phone](#move-an-esphome-phone-to-another-sip-account) · [Keep two SIP accounts](#keep-two-sip-accounts-on-the-same-esp) · [Register a SIP client or IP phone](#register-a-sip-client-or-ip-phone) · [Mobile SIP](#receive-calls-on-a-sleeping-sip-phone) · [Set up a managed desk phone](#set-up-a-managed-desk-phone) · [Connect a door station](#connect-a-door-station)
+- **[Contacts and directories](#contacts-and-directories)** · [Add a contact](#add-a-contact) · [Caller photos](#show-a-callers-photo) · [Import contacts and sync an address book](#import-contacts-and-sync-an-address-book) · [Put the directory on a desk phone](#put-the-directory-on-a-desk-phone) · [Busy lamps on SIP phones](#busy-lamps-on-sip-phones)
 - **[Groups and queues](#groups-and-queues)** · [Ring groups](#ring-groups) · [Call queues](#call-queues) · [Paging groups](#paging-groups) · [Conferences](#conferences)
 - **[Outside lines](#outside-lines)** · [Configure a trunk](#configure-a-trunk) · [Route each incoming number](#route-each-incoming-number) · [Choose the outgoing caller ID](#choose-the-outgoing-caller-id) · [Control external calls](#control-external-calls)
 - **[During a call](#during-a-call)** · [Audio and video calls](#audio-and-video-calls) · [Ringtones and automatic answering](#ringtones-and-automatic-answering) · [Forward or transfer a call](#forward-or-transfer-a-call) · [Parking and picking up calls](#parking-and-picking-up-calls) · [Record a phone call](#record-a-phone-call)
@@ -60,12 +62,12 @@ Devices & services > VoIP Stack** in Home Assistant (HA). A phone card's
    extension. In this example, use **Kitchen** and **101**.
 
 If a phone registers but cannot reach the address HA announces, set
-**Advertise host** to an address that phone can reach. Start on your local
-network before adding a provider.
+**Advertise host** to an address that SIP phone can reach. Dashboard cards
+use your existing Home Assistant connection.
 
 ### Add more accounts
 
-In VoIP Stack settings choose **Add SIP account**. Create **Office** with
+In VoIP Stack settings choose **+ SIP account**. Create **Office** with
 extension **102** and save. Keep the generated SIP password for registering
 a handset. A dashboard uses your HA login.
 
@@ -78,30 +80,37 @@ later under **Settings > System > Repairs**.
 1. Open a dashboard, edit it and add **VoIP Stack Card**.
 2. Under **Card Mode**, choose **SIP account**. In the **SIP account** list
    below it, select **Kitchen (101)** and save.
-3. On a second dashboard view, add another card for **Office**.
-4. Open Kitchen on one device and Office on another. Keep both views open.
-   Allow microphone access when prompted. Use HTTPS for a browser on the network.
+3. Add a second card on another dashboard view. Select **Office (102)** and save.
+4. On your computer, open the **Office** view. On your phone, open **Kitchen**
+   in the Home Assistant Companion app or a browser. Keep both cards open and
+   allow microphone access on each device. Use HTTPS for browser microphone access.
+
+**Using one computer?** Open Office in Chrome and Kitchen in Firefox.
+Use headphones to avoid feedback. Each browser tab handles one call at a time.
+If you switch from Office to Kitchen in the calling tab, Office stays on the
+call and Kitchen cannot answer it there.
 
 Set **Card Name** to **Office** to show the name above the destination
 list. Here **Office** is ready to call **Kitchen**.
 
 <img src="images/phone-cards/softphone-ready.png" width="360" alt="Office phone ready to call Kitchen with the keypad and options below">
 
-### Make local calls
+<a id="make-local-calls"></a>
 
-On Office, select **Kitchen** from the contacts or open the keypad and enter
+### Call another extension
+
+On the computer, open the **Office** card. Select **Kitchen** from the
+contacts or open the keypad and enter
 **101**. Press **Call**.
 
 <img src="images/phone-cards/softphone-dial.png" width="360" alt="Keypad with extension 101 entered and the green Call button">
 
-On Kitchen, press **Answer**.
+On your phone, press **Answer** on the **Kitchen** card.
 
 <img src="images/phone-cards/softphone-ringing.png" width="360" alt="Kitchen ringing with Answer and Decline controls">
 
 Say something from each end, then hang up. Both cards should return to idle.
-Now call **102** from Kitchen. If you have only one computer, use separate
-browser profiles and headphones. Two cards on the same page share that page's
-microphone and speaker.
+Now call **102** from Kitchen on your phone and answer on the computer.
 
 If neither card rings, first check that they point to *different* accounts,
 both are enabled and Do Not Disturb is off. If you can answer but hear nothing,
@@ -152,10 +161,39 @@ editor fills this in for you.
 
 ### Share one account across your phones
 
-Open Kitchen's account settings. Use its SIP credentials on the desk phone
-and select Kitchen on the tablet card. Call **101** from Office. Answer on
-the tablet and the desk phone stops ringing. To move the conversation to the
-desk phone later, [park it and dial its slot](#parking-and-picking-up-calls).
+A call to the kitchen can ring the tablet, a desk phone and the ESP on the
+counter. Whoever picks up first takes the call. The other phones stop ringing.
+
+The examples below use **Kitchen (203)**. If you already set up Kitchen as
+**101** in the [first call](#your-first-call), keep your number.
+
+<img src="images/sip-account-clients.png" width="510" alt="Kitchen 203 is one SIP account shared by an ESPHome phone, a SIP desk phone, a laptop softphone, a dashboard card and Companion Phone on Android.">
+
+| To answer on | How to connect it to Kitchen |
+| --- | --- |
+| [ESPHome phone](#add-an-esphome-phone) | In Kitchen's **Physical phones**, add the ESP. Home Assistant sends the login to the phone. |
+| [SIP desk phone or softphone](#register-a-sip-client-or-ip-phone) such as Zoiper | Register with the Home Assistant server address, SIP port and Kitchen's SIP username and password. |
+| [Dashboard card](#choose-a-card-view) | In **SIP account** mode, select Kitchen. The browser uses your Home Assistant login. |
+| [Companion Phone on Android](#android-incoming-calls) | Enable incoming calls in the compatible app. Select the phone under **Companion phones** on Kitchen. |
+
+Call Kitchen from a different account to try it. To switch phones during
+a conversation, [park the call and pick it up](#parking-and-picking-up-calls).
+
+#### Assign a person to a SIP account
+
+In **VoIP Stack > SIP accounts**, create or edit an account, choose
+**Assigned person** and save. You can assign a Home Assistant person
+without a photo or leave the field empty for a shared room phone.
+Clear the field and save to remove the assignment.
+
+<img src="images/sip-account-assigned-person.png" width="394" alt="Kitchen extension 203 is assigned to Raven and uses Kitchen ESP as a physical phone">
+
+If you rename the person entity, the account follows the new entity ID.
+Deleting the person clears the assignment and leaves the account in place.
+
+An available local picture can appear in the directory and on supported
+caller displays. Assigning a person grants no access and leaves call routes
+unchanged. Choose **Companion phones** separately to ring those devices.
 
 ### Account availability and closed browsers
 
@@ -177,10 +215,10 @@ For a wall tablet, keep the phone card on a convenient view for outgoing calls.
 An incoming popup can appear over the calendar, a camera or another dashboard.
 
 1. On the tablet, open the card's **Options > Call popups**.
-2. Select the account, enable **Receive call popups on this device** and save.
-3. In experimental builds with **Popup size**, use **Standard** for a small window
-   (up to 560 px), **Large** for more room (up to 960 px) or **Full screen**
-   for a wall tablet. The choice stays in this browser.
+2. Select the account and enable **Receive call popups on this device**.
+3. Under **Popup size**, choose **Standard** (up to 560 px), **Large**
+   (up to 960 px) or **Full screen** for a wall tablet. Select **Save**.
+   The size stays in this browser.
 4. Reload a view without a phone card and call the extension from another
    phone. Confirm that the first incoming call appears after the reload.
 
@@ -217,29 +255,125 @@ notification workflow described above.
 to the same server and has permission to receive calls there. Close the account
 editor and reopen it. The picker appears once a compatible phone reports support.
 
-Test with both devices on the same network first. A ringing phone has received
-the invitation. The conversation needs a separate WebRTC audio connection.
+Native Android calls also work away from home. If the phone rings but you
+hear no audio, the invitation arrived. Check the separate WebRTC audio connection.
 On mobile networks you may need a VPN or a TURN relay. Check the
 [Android setup and known installation limits](https://github.com/n-IA-hane/companion-phone#give-your-phone-an-extension)
 before relying on it away from home.
 
 ### Add an ESPHome phone
 
-1. Choose a [firmware profile for your board](../yamls/README.md#how-to-use).
-   The VoIP-only profiles make a good first phone. Choose a full profile if
-   you also want voice control, music or a display.
-2. Set the device name, network secrets and board-specific options. Build
-   and install the firmware following the instructions for that profile.
-3. Add the device through the **ESPHome** integration. With managed registration
-   enabled, VoIP Stack creates a SIP account for the phone.
-4. Look for its name in the shared contacts and call it from Office.
-   To control the device from HA, add an **ESP mirror** card.
+When you add an ESP to Home Assistant through **ESPHome**, VoIP Stack
+automatically creates a SIP account, links the phone and sends it the login.
+This works with our [standard VoIP profiles](../yamls/README.md#how-to-use).
 
-<img src="images/phone-cards/esp-mirror.png" width="360" alt="The ESP mirror controls a physical phone">
+**The ESP is the physical phone. The SIP account is the line.** The line has
+its own name, optional extension, voicemail and call rules. You can keep the
+automatic account, use an existing line or create a new one with a different
+name. One ESP can answer calls to more than one line.
 
-The ESPHome device has the hardware controls. The VoIP Stack account has the
-extension, groups and call rules. See [ESP registration](ESP_REGISTRATION.md)
-for additional lines or [classic PBX setup](CLASSIC_PBX.md) for a separate PBX.
+After you [install VoIP Stack](#install-home-assistant-voip-stack) and add
+the ESP, open **Settings > Devices & services > VoIP Stack**. Search for
+the device name. Under **Hubs**, choose the gear beside its **SIP account**.
+
+<img src="images/esp-account-search.png" width="408" alt="Search results for Kitchen ESP. The gear on the upper SIP account row opens the account editor.">
+
+In the example, **Account name** and the handset under **Physical phones**
+both say **Kitchen ESP**. The names can be different. You can call the
+account by name in the directory. To dial it with a keypad, enter a number
+you haven't assigned yet under **Extension** and select **Submit**.
+
+<img src="images/esp-first-account.png" width="400" alt="The automatic Kitchen ESP account has a blank Extension, a generated SIP login and Kitchen ESP linked under Physical phones.">
+
+If this is the only line you need, you're done. To use another line, decide
+whether to [move the phone](#move-an-esphome-phone-to-another-sip-account)
+or [keep both accounts](#keep-two-sip-accounts-on-the-same-esp).
+
+<details>
+<summary>Control the ESP from a dashboard</summary>
+
+Add a **VoIP Stack Card**, choose **ESP mirror** and select the phone.
+The ESP supplies the microphone and speaker. To answer on the tablet itself,
+use **SIP account** mode and select the same account.
+
+<img src="images/phone-cards/esp-mirror.png" width="360" alt="An ESP mirror card controls the physical handset.">
+
+</details>
+
+#### Move an ESPHome phone to another SIP account
+
+Keep the device in **ESPHome**. While the phone is idle, open **Settings >
+Devices & services > VoIP Stack**. If the ESP should stop answering its
+original line, choose what to do with that account first.
+
+* **Keep the old account.** Open its gear, find **Physical phones**, click
+  the bin beside the ESP, then choose **Submit**.
+  Its other phones, voicemail and settings stay in place.
+
+  <img src="images/esp-phone-linked.png" width="386" alt="The bin beside Kitchen ESP in Physical phones unlinks only that handset.">
+
+* **Delete the old account.** If it was only for this ESP and you no longer
+  need it, use the three dots beside the gear on its **SIP account** row
+  and choose **Delete**. This removes that account for all its phones,
+  including its mailbox and recordings. Save anything you want to keep first.
+
+  <img src="images/esp-account-delete.png" width="386" alt="The upper three-dot menu beside the account gear contains Delete for the Kitchen ESP SIP account.">
+
+**Choose the line the ESP should answer.**
+
+* **Existing account.** Open the gear beside the SIP account you want.
+  If a tablet or desk phone already answers that line, keep it connected.
+* **New account.** Select **+ SIP account** at the top of the integration
+  page. Enter the **Account name** and optionally an **Extension**. This
+  lets you give the line a different name without renaming the ESP.
+
+<img src="images/esp-account-actions.png" width="600" alt="The SIP account button with a plus sign is next to Add hub on the VoIP Stack integration page">
+
+In either account editor, choose **Physical phones > Add**, select the ESP
+and choose **Add** in the dialog. Select **Submit** to save the account.
+
+<img src="images/esp-phone-picker.png" width="386" alt="Kitchen ESP selected in the physical phone picker. Choose Add, then submit the account.">
+
+VoIP Stack sends the credentials to the phone. On the **ESPHome** device
+page, look under **Sensors** for the new line. Once it shows **Registered**,
+call the account from another phone. Any other phones sharing that account
+can answer the call too.
+
+<img src="images/esp-one-sensor.png" width="386" alt="The Kitchen ESP hardware page shows a single registered line named Kitchen.">
+
+<details>
+<summary>What if I want the automatic account back?</summary>
+
+VoIP Stack remembers that you deleted it. To create a fresh account for an
+unassigned ESP, open the menu on the **VoIP Stack** hub, choose **Reconfigure >
+Re-enroll an ESPHome phone**, select the device and choose **Submit**.
+The new account starts with a new password and an empty mailbox.
+
+<img src="images/esp-re-enroll.png" width="386" alt="Re-enroll an ESPHome phone with Kitchen ESP selected.">
+
+</details>
+
+#### Keep two SIP accounts on the same ESP
+
+Leave the first account linked. Open the other SIP account or select
+**+ SIP account** to create one. Choose **Physical phones > Add**, select
+the same ESP, choose **Add**, then **Submit**. You can keep the automatic
+account as one of the lines.
+
+Open the ESPHome device page. **Sensors** lists each configured line.
+In the screenshot, calls to either **Kitchen** or **Office** ring this ESP.
+
+<img src="images/esp-line-sensors.png" width="386" alt="Kitchen ESP has separate registered SIP lines for Kitchen and Office.">
+
+On the phone, open **Options > SIP accounts**. Tap **Set as default** on
+the line you want to call from. The blue row shows your choice. The accounts
+and the outgoing preference survive a restart.
+
+<img src="images/esp-sip-accounts.png" width="300" alt="Kitchen and Office are connected. Office is selected for outgoing calls.">
+
+A phone handles one conversation at a time. The default firmware fits two
+accounts, including manual ones. If the ESP is missing from the list, check
+[available lines and firmware](ESP_REGISTRATION.md#choose-a-sip-account).
 
 ### Register a SIP client or IP phone
 
@@ -289,8 +423,9 @@ You can enable either separately.
    the phone will use to download its configuration.
 2. Choose **Add physical phone** or open the phone's discovery card. Confirm
    its MAC address and model. Assign an existing account to its first line.
-3. Use **Lines and programmable keys** to add lines and keys. Save and follow
-   the phone profile's instructions to load the configuration.
+3. Open **Lines and key properties**. In the **Lines and programmable keys**
+   form, add lines and keys. Save and follow the phone profile's instructions
+   to load the configuration.
 4. Check registration on the handset and make a call. A downloaded file
    only confirms that the phone collected the settings.
 
@@ -307,6 +442,18 @@ only accepts direct SIP calls, add its SIP address as a contact for calls
 
 ## Contacts and directories
 
+Open **Contacts** in the Home Assistant sidebar as an administrator to see
+the whole phonebook. Search by name, extension, number or category. Use the
+type filter to see only SIP accounts, queues, media players or another kind
+of destination. **Edit in VoIP Stack** takes you to the owner's settings.
+
+<img src="images/contacts-overview.png" width="570" alt="The Contacts panel lists a speaker, an automation, a queue, a ring group, Assist and a SIP account">
+
+The ESP summary counts internal destinations separately. If you have 12
+internal destinations and 8 reserved slots, you can still add 44 shared
+address book contacts. A shared row is eligible for the directory. Individual
+phones may have different limits.
+
 ### Add a contact
 
 Choose **Add contact** in VoIP Stack settings. The type determines what
@@ -317,21 +464,72 @@ happens when someone dials the name.
 | **Number or SIP address** | Front door, extension 103, with the door station's SIP address | Calling 103 reaches the station. |
 | **Number or SIP address** | Maintenance, with an external number | The call uses an eligible outside line. |
 | **Automation** | Welcome, extension 200 | Home Assistant runs the automation listening for calls to Welcome. |
+| **Media** | Kitchen speaker, extension 613 | The speaker plays your voice as a live, one-way announcement. |
 
-For a normal contact, enter a name and a number or SIP address. Add a short
-extension if you want to dial it from a keypad. Save and try it from Office.
+For a door station with a SIP address, add a short extension to reach it
+from a keypad. For a contact with only an outside number, choose the contact
+by name or dial its full number. A local extension alone won't send that
+call through a trunk.
 For an Automation contact, set **Destination if not handled** so callers have
 somewhere to go while you build the [keypad menu](#build-a-keypad-menu).
 
+#### Make a live announcement on a speaker
+
+Call a Google Nest or another compatible Home Assistant media player from
+an internal phone or the VoIP Stack card. The speaker plays your voice in
+the room. The announcement is one-way. You cannot hear the room through
+the speaker's microphone. Hang up to finish.
+
+In **Settings > Devices & services > VoIP Stack**, choose **Add contact > Media**.
+Enter **Kitchen speaker** under **Name** and select your **Media player**.
+For keypad dialing, enter an unused number such as **613** under
+**Optional extension**. Select **Submit**. You can now choose the speaker
+by name or dial **613**. VoIP Stack adds a destination without creating a device.
+
+<img src="images/kitchen-speaker.png" width="390" alt="The Kitchen speaker media contact uses extension 613.">
+
+You can also call a player directly. For `media_player.kitchen_speaker`,
+dial `media.kitchen_speaker`.
+
+The player must be able to stream MP3 audio from Home Assistant. Live calls use
+48 kHz mono at 128 kbit/s. The caller's microphone and negotiated codec
+determine how much detail reaches the speaker. If the player supports
+native announcements, it handles the interruption and resumption of music.
+Otherwise, the PBX leaves music playing and returns a busy signal.
+
 <img src="images/phone-cards/phonebook.png" width="360" alt="Shared contacts including room phones and a door station">
+
+#### Show a caller's photo
+
+| Who is calling? | Where to set the picture | What the receiving ESP needs |
+| --- | --- | --- |
+| Someone with a SIP account here | Edit the caller's SIP account and choose **Assigned person**. Home Assistant uses that person's profile picture. | `caller_images`, included in our LVGL phone profiles |
+| Someone in your address book | In **Contacts**, edit a manual contact. Upload a picture under **Photo** or choose **Photo from person**. | `directory` and `contact_photos` for LDAP lookup |
+
+An uploaded contact photo takes priority over **Photo from person**. If the
+call itself includes a picture, the phone uses it first. You can also use
+[photos from vCards, CardDAV or a local folder](CONTACT_SOURCES.md#contact-photos).
+
+On the [receiving phone](ESP_REGISTRATION.md#show-a-caller-photo-on-an-esp-screen),
+**Options > VoIP > Receive caller images** starts on. Turn it off there or
+in Home Assistant to use a plain background. The phone remembers your choice.
+
+<img src="images/directory-photos.png" width="480" alt="Two contacts with portraits and a manually added kitchen speaker in Home Assistant">
 
 ### Import contacts and sync an address book
 
-For a one-time import, open **Contacts** in the HA sidebar as an administrator.
-Select a CSV or vCard file, choose **Merge** and check the preview. Use
-**Replace manual contacts** only if you intend to replace the saved list.
-Edit contacts created in VoIP Stack settings at their original configuration
-gear. The panel links back to it.
+To copy the phonebook, use [**Contacts > Export**](CONTACT_SOURCES.md#export-contacts).
+Choose CSV for a spreadsheet, vCard for a phone or VoIP Stack JSON to
+compare destinations with another installation. The export covers all
+matching pages. Private contacts require a separate check mark.
+
+For a one-time import, select **Import**, choose the file and review the
+preview in **Merge** mode. If an extension belongs to a phone or a speaker,
+the preview names it so you can correct the file or skip the conflict.
+**Replace manual contacts** removes the previous list of panel contacts.
+VoIP Stack keeps accounts, groups and synchronized contacts with their
+original editors. See [managed destinations](CONTACT_SOURCES.md#review-managed-destinations)
+for restoring a missing media or automation contact.
 
 For a directory you maintain elsewhere, use **Add address book**.
 
@@ -518,13 +716,18 @@ receiving phone. See [caller identity and calls between PBXs](TRUNK_CALLER_IDENT
 ### Control external calls
 
 Accounts can call external numbers by default. To keep the hallway phone
-local, open its account settings, expand **Outgoing caller ID** and turn off
-**Can call external numbers**. Internal calls and incoming calls still work.
+local, open the **SIP account** device in Home Assistant and turn off
+**Can call external numbers** under **Configuration**. Automations can read
+or change this switch. It shares the permission set in the account editor
+and by the **Set external call access** action.
+Internal calls and incoming calls still work.
 
-To allow only a caretaker's number, add it under **Allowed number exceptions**.
+To allow only a caretaker's number, open the account editor and expand
+**Outgoing caller ID > Allowed number exceptions**.
 Enter one exact number per row with digits and an optional leading `+`.
 The entries `0039061234` and `+39061234` are different. Leave the list empty
-to block all outside numbers for that account.
+to block all outside numbers for that account. Turning the switch on and
+off preserves the exceptions.
 
 This permission applies to new calls, forwards and transfers through the PBX.
 It affects every client sharing the account. Test one allowed destination and
@@ -744,19 +947,40 @@ as the caller, wait for an answer, use **Speak to the caller**, then **Hang up**
 
 ### Build a keypad menu
 
-Give the [Automation contact](#add-a-contact) Welcome extension **200**.
-Callers will hear "Press one for Kitchen or two for Support."
+Give the [Automation contact](#add-a-contact) **Welcome** extension **200**.
+Start a Home Assistant automation with **VoIP call received** and select
+**Welcome**. In this example the caller can press **1** for the kitchen
+as soon as they hear the word "kitchen".
 
-1. Choose **VoIP call received** and select Welcome as the Automation contact.
-2. Add **Speak to the caller**. Select a text-to-speech provider and enter the prompt.
-3. Add **Wait for keypad input**. A three-second pause completes the entry.
-4. Add **Choose**. Use **Caller keypad input matches** with digit **1**,
-   then **Forward call** to Kitchen. Add another branch for **2** and
-   forward to the Support queue.
-5. In the default branch, forward to Office so callers can reach someone
-   even if they cannot use the keypad.
-6. Call 200 locally and try both choices and silence before routing an
-   outside number to Welcome.
+**1. Play the greeting.** Add **Wait for keypad input**. Open **Optional prompt**,
+then choose a text-to-speech provider and enter the message or select an
+audio file. The first digit stops the greeting and counts toward the answer.
+
+<img src="images/keypad-prompt.png" width="390" alt="Optional prompt in Wait for keypad input with a speech provider and a two-choice greeting.">
+
+**2. Accept one digit.** Stay in the same action. Collapse **Optional prompt**
+and expand **Options** just below it. Change **Maximum digits** from `32`
+to `1`. The first digit now completes the choice immediately, even with
+**Pause between digits** set to three seconds. The total waiting limit
+includes the greeting.
+
+<img src="images/keypad-maximum-digits.png" width="390" alt="Options in Wait for keypad input with Maximum digits set to 1.">
+
+**3. Route the call.** Add **Choose**. In the first branch add
+**Caller keypad input matches**, select **Input collection completed**
+and set **Expected digits** to `1`. Add **Forward call** to **Kitchen**.
+Use a second branch for `2` and choose its destination. In the default
+branch, forward to **Office** so callers who stay silent can reach someone.
+
+<img src="images/automation-keypad-condition.png" width="390" alt="Caller keypad input matches checks for a completed entry equal to 1.">
+
+Call **200** locally and try both choices and silence before routing an
+outside number to **Welcome**.
+
+For a greeting that must finish before the caller can enter digits,
+place **Speak to the caller** before **Wait for keypad input** and leave
+**Optional prompt** empty. An optional end key finishes the entry and
+is excluded from the collected digits.
 
 ![Text-to-speech action with the message and voice selected](images/tts-action-dark.png)
 
@@ -846,7 +1070,8 @@ selection follow the change. Update any IDs typed into YAML or templates.
 
 | Symptom | First check |
 | --- | --- |
-| No phone rings | Call the extension directly. Check registration, Do Not Disturb, forwarding and the account's enabled switch. |
+| No phone rings | Call the extension directly. Check registration, Do Not Disturb and forwarding. In the SIP account editor, check **Account options > Enable account**. |
+| `This browser is already handling another phone call.` | The calling tab is busy. Answer on another device or in a different browser. |
 | A card works only on one view | Enable [call popups](#receive-calls-over-other-home-assistant-views) on that browser. |
 | The call connects but nobody hears you | Check the selected microphone, browser permission, HTTPS and mute. Test a local call before trying the trunk. |
 | Video arrives but the visitor cannot see you | Enable Send Camera and allow camera access if you want to send video. |
@@ -894,7 +1119,7 @@ In the Home Assistant automation editor, choose **Add action** and search for **
 | Wait without answering | `voip_stack.wait_unanswered` | Keep the call ringing for a set time. If this is the last step, the call ends unanswered. |
 | Speak to the caller | `voip_stack.tts_say` | Read a message aloud on the Automation call and wait for speech to finish. |
 | Play audio to the caller | `voip_stack.play_media` | Play an audio file on the Automation call. The next step runs when playback finishes. |
-| Wait for keypad input | `voip_stack.wait_for_dtmf` | Collect the caller's digits. A three-second pause completes the entry. Use the result in a condition or forward to that extension. |
+| Wait for keypad input | `voip_stack.wait_for_dtmf` | Collect digits with an optional prompt that the first key interrupts. A three-second pause completes the entry. Use the result in a condition or forward to that extension. |
 | Send keypad input | `voip_stack.send_dtmf` | Send keypad digits to the other end of an Automation call or a connected phone call. |
 
 ### Choose how incoming calls are handled
@@ -938,7 +1163,7 @@ In the Home Assistant automation editor, choose **Add action** and search for **
 | --- | --- | --- |
 | Set do not disturb | `voip_stack.set_dnd` | Turn Do Not Disturb on or off for a SIP account. |
 | Set auto answer | `voip_stack.set_auto_answer` | Choose whether running browser clients answer automatically for this account. |
-| Configure account settings | `voip_stack.set_account_settings` | Save account preferences such as the extension, group membership and automatic answering. |
+| Configure account settings | `voip_stack.set_account_settings` | Save the assigned person, extension, group membership or automatic answering preference. |
 | Configure phone routing | `voip_stack.set_phone_settings` | Set the outgoing trunk and routing rules for future calls. Leave fields out to keep their current values. |
 | Set external call access | `voip_stack.set_external_call_access` | Allow or block new outgoing trunk calls for a phone, including forwards and transfers. Incoming, internal and ongoing calls stay available. |
 
@@ -967,9 +1192,15 @@ In the Home Assistant automation editor, choose **Add action** and search for **
 
 ### Manage local SIP accounts
 
+In `voip_stack.create_account` and `voip_stack.set_account_settings`, use
+`person: person.raven` to [assign a person](#assign-a-person-to-a-sip-account)
+or `person: ""` to clear the assignment. Omit `person` to keep the current
+value, including when replacing an account. The administrator responses to
+`create_account` and `list_accounts` include `person` only when assigned.
+
 | Action | YAML ID | What it does |
 | --- | --- | --- |
-| List SIP Endpoint Accounts | `voip_stack.list_accounts` | Review accounts, external call permissions and number exceptions as an administrator. Passwords stay hidden. |
+| List SIP Endpoint Accounts | `voip_stack.list_accounts` | Review accounts, assigned people, external call permissions and number exceptions as an administrator. Passwords stay hidden. |
 | Create SIP Account | `voip_stack.create_account` | Create or replace a local account for a SIP phone that registers with Home Assistant. |
 | Enable SIP Endpoint Account | `voip_stack.enable_account` | Allow the account to register again. |
 | Disable SIP Endpoint Account | `voip_stack.disable_account` | Block registration and clear the current registration. The account stays saved. |

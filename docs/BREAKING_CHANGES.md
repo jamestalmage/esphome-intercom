@@ -2,12 +2,18 @@
 
 <a id="development-firmware-for-esphome-202612"></a>
 
-## Firmware requirements for 2026.12.1
+<a id="firmware-requirements-for-2026121"></a>
+
+## Firmware requirements for 2026.12.2
 
 Use ESPHome 2026.12.0 or newer. The S3 and P4 packages explicitly select ESP-IDF 6.1.1.
 Remove copied framework source overrides and old audio HTTP and wake-word
 component pins. Update the device package and external components together.
 The Home Assistant integration keeps its separate Core requirement.
+
+If you maintain a custom standalone `esp_aec` configuration in SR or FD mode,
+use `filter_length` **2**, **4** or **8**. The default of **4** still works.
+The VoIP echo cancellation mode accepts values from 1 to 8.
 
 Keep the ESPHome name, encryption key, Wi-Fi and OTA credentials. Record
 volume, gain and other restored settings before switching firmware.
@@ -62,8 +68,8 @@ existing identities. Queue agent state controls, sensors and phone
 provisioning remain available.
 
 Update automations, scripts and dashboards that reference the retired entity
-IDs. For writes, use **Set account settings** (`voip_stack.set_account_settings`)
-for the extension or conference-ringing preference, and **Set phone memberships**
+IDs. For writes, use **Configure account settings** (`voip_stack.set_account_settings`)
+for the extension or conference-ringing preference, and **Set phone group membership**
 (`voip_stack.set_phone_memberships`) for existing groups. Choose the same saved
 account in the action's picker. **Get phone state** provides current account
 values for automations that previously read the Text entities.
@@ -77,9 +83,9 @@ device to clear old references.
 
 ## Camera controls belong to each client
 
-The account editor and its VoIP Stack **Send video** switch no longer control
-a camera. Use **Send video** on the card or popup for that device's camera;
-use the physical phone's own control for its camera. Other clients sharing the
+VoIP Stack has retired the SIP account's **Send video** switch. Use
+**Send Camera** on the card or popup for that browser's camera. Control a
+physical phone's camera on the phone itself. Other clients sharing the
 account keep their own choices. Incoming video still appears automatically.
 
 Update automations referencing the retired account switch. The upgrade removes

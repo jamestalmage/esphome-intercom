@@ -93,12 +93,12 @@ async def application(hass, monkeypatch, socket_enabled):
     peer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     peer.bind(("127.0.0.1", 0))
     peer.setblocking(False)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    # Keep one shared reservation for the caller and any pre-answer packets.
+    # The real allocator checks both RTP and RTCP for each media leg.
     released = []
     pool = configured.runtime_data.rtp_port_pool
-    reservation = pool.admit((port, port + 2))
+    reservation = media_ports.reserve_rtp_ports(hass)
+    port = reservation.ports[0]
     close_stream = MediaStream.close
     closed_legs = set()
     async def observe_close(stream):
@@ -167,6 +167,13 @@ def service(app, *, context=None, **data):
         },
         context=context or Context(),
     )
+
+
+def keypad_service(app, **data):
+    """A plain keypad wait has no message or provider from the TTS fixture."""
+    return ServiceCall(app.hass, "voip_stack", "wait_for_dtmf", {
+        "call_id": app.session.call_id, "expected_generation": app.session.generation, **data,
+    }, context=Context())
 
 
 def observe_application_route(monkeypatch, destination, *, invalid_uri=False):
@@ -394,6 +401,9 @@ async def test_browser_announcement_waits_for_current_connection(application, mo
     try:
         async with asyncio.timeout(2):
             while not app.answered:
+                if task.done():
+                    task.result()
+                    pytest.fail("Announcement ended before the call was answered")
                 await asyncio.sleep(0)
         app.playback.ready(old_connection)
         await asyncio.sleep(0)
@@ -461,7 +471,7 @@ async def test_wait_for_digits_uses_internal_input_and_ignores_public_event_inje
     from custom_components.voip_stack.ha.web.websocket_api import SIP_DTMF_EVENT
 
     app, registry, _peer, _released = application
-    task = asyncio.create_task(app.wait_for_dtmf(service(app, max_digits=2, timeout=1)))
+    task = asyncio.create_task(app.wait_for_dtmf(keypad_service(app, max_digits=2, timeout=1)))
     try:
         async with asyncio.timeout(2):
             while not app.answered:
@@ -493,7 +503,7 @@ async def test_dtmf_inter_digit_deadline_resets_and_releases(application, finish
     app, registry, _peer, _released = application
     initial_listeners = app.hass.bus.async_listeners().get(SIP_DTMF_EVENT, 0)
     total = 0.3 if finish == "total" else 2
-    task = asyncio.create_task(app.wait_for_dtmf(service(
+    task = asyncio.create_task(app.wait_for_dtmf(keypad_service(
         app, max_digits=8, timeout=total, inter_digit_timeout=0.2)))
     try:
         async with asyncio.timeout(2):
@@ -529,7 +539,7 @@ async def test_dtmf_inter_digit_deadline_resets_and_releases(application, finish
 async def test_ivr_selection_finishes_on_digit_gap_without_end_key(application, digits):
 
     app, registry, _peer, _released = application
-    task = asyncio.create_task(app.wait_for_dtmf(service(
+    task = asyncio.create_task(app.wait_for_dtmf(keypad_service(
         app, max_digits=32, timeout=2, inter_digit_timeout=0.1, terminator="")))
     try:
         async with asyncio.timeout(2):
@@ -605,7 +615,7 @@ async def test_native_keypad_defaults_collect_the_sequence_until_pause(applicati
 
 async def test_direct_keypad_defaults_treat_hash_as_a_digit_until_pause(application):
     app, registry, _peer, _released = application
-    task = asyncio.create_task(app.wait_for_dtmf(service(app)))
+    task = asyncio.create_task(app.wait_for_dtmf(keypad_service(app)))
     try:
         async with asyncio.timeout(2):
             while not app.answered or app.session.dtmf_input.active is None:
@@ -661,7 +671,7 @@ async def test_native_keypad_explicit_options_keep_their_response(application, o
 
 async def test_direct_keypad_default_limit_collects_thirty_two_digits(application):
     app, registry, _peer, _released = application
-    task = asyncio.create_task(app.wait_for_dtmf(service(app)))
+    task = asyncio.create_task(app.wait_for_dtmf(keypad_service(app)))
     digits = "1" * 31 + "2"
     try:
         async with asyncio.timeout(2):
@@ -1312,7 +1322,7 @@ async def test_new_input_wait_clears_previous_digits_even_when_cancelled(applica
     binding = current_execution.set(execution)
     first = second = None
     try:
-        first = asyncio.create_task(app.wait_for_dtmf(service(app, max_digits=2, timeout=1)))
+        first = asyncio.create_task(app.wait_for_dtmf(keypad_service(app, max_digits=2, timeout=1)))
         async with asyncio.timeout(2):
             while not app.answered:
                 await asyncio.sleep(0)
@@ -1321,7 +1331,7 @@ async def test_new_input_wait_clears_previous_digits_even_when_cancelled(applica
             app.handle_dtmf('left', digit, 'sip_info')
         assert await first == {'status': 'received', 'digits': '42'}
         assert execution.dtmf_result['digits'] == '42'
-        second = asyncio.create_task(app.wait_for_dtmf(service(app, timeout=1)))
+        second = asyncio.create_task(app.wait_for_dtmf(keypad_service(app, timeout=1)))
         async with asyncio.timeout(2):
             while execution.dtmf_result is not None:
                 await asyncio.sleep(0)

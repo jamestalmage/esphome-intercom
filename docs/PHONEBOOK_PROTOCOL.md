@@ -265,7 +265,10 @@ Central roster services:
   ID, extension or number.
 - `voip_stack.set_contacts`: replace manual contacts from a JSON
   roster document. This replaces the contact store's manual contacts and the
-  contact subentries together, Automation contacts included.
+  contact subentries together, Automation contacts included. Supply an
+  explicit list or a roster object with one `contacts` or `entries` list.
+  The service rejects a wrapped action response and an export from the
+  [Contacts panel](CONTACT_SOURCES.md#export-contacts) before writing.
 - `voip_stack.clear_contacts`: clear manual central contacts from both places.
   Contacts synced from an address book are not touched.
 
@@ -336,6 +339,36 @@ shows one dials its **preferred number**, or its SIP URI when it has no number.
 Its roster entry has `number` (or `sip_uri`) but no `extension` or `address`, and
 `metadata.endpoint_kind` is `contact` with `metadata.contact_source` naming its
 source. Never dial its name.
+
+A contact's `photo` is empty or the id of a stored photo: the first 20 bytes
+of the SHA-256 of the stored JPEG, as 40 lowercase hex characters. The photo
+files are kept outside the store, one per id, under
+`.storage/voip_stack_contact_photos/<entry id>/`. The admin command
+`voip_stack/contacts/set_photo` takes `contact_id` and `data`, a base64 image
+or `null`, and sets or removes the photo of a manual contact. The server
+always decodes and re-encodes the image. `list` and `save` return the panel
+link as `photo_url`; `save` never changes the photo. LDAP publishes a photo
+link and the categories, see
+[LDAP phones](LDAP_PHONES.md#contact-photos). Photo and categories are part of
+what a managed ESP sees, so changing only those refreshes it.
+
+When linking a manual contact to a Home Assistant person, send the entity
+ID in `contact.person` on `voip_stack/contacts/save`. Send an empty string
+to unlink it. Omitting the field preserves the current link.
+
+The admin panel also sends two optional checks alongside `contact` to avoid
+overwriting changes made while the editor was open.
+
+- `previous_person` is the entity ID read when editing an existing contact,
+  or an empty string if no person was assigned.
+- `selected_person_id` is the selected person's `attributes.id` from Home
+  Assistant, when available. It distinguishes a replacement person who now
+  uses the same entity ID.
+
+On a mismatch the server returns `contact_changed` before updating the
+contact. Reload the contact and confirm the selection before retrying.
+Older clients can omit these checks. Neither field appears in the shared
+directory.
 
 Sharing is decided per contact: its override (`share` or `hide`), otherwise
 its source's mode. The modes are `caller_id_only`, `all` and `categories`. The

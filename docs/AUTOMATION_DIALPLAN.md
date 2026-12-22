@@ -453,10 +453,12 @@ capture audio. A present client that does not answer reaches the no-answer
 policy; an account with no receiving client follows its unavailable policy. See
 [account availability](USER_GUIDE.md#account-availability-and-closed-browsers).
 
-For a keypad menu, select the input result and the key to match. This condition
-matches key `1` received by the preceding input-wait action:
+In a [single-key menu](USER_GUIDE.md#build-a-keypad-menu), set **Maximum digits**
+to `1` in the preceding **Wait for keypad input** action. In **Choose**, use
+**Input collection completed** and set **Expected digits** to `1` to match
+the first menu choice.
 
-![Keypad condition matching a received digit one](images/automation-keypad-condition.png)
+<img src="images/automation-keypad-condition.png" width="390" alt="Input collection completed with Expected digits set to 1.">
 
 ## Phone and mailbox observations
 
@@ -2089,7 +2091,8 @@ the phone's routing, automation and no-answer rules. Opening the receiving card
 while it is ringing can then permit auto-answer. Once a browser call is
 established, changing HA views or removing its card keeps the page-owned media
 running. Closing the page or mobile background suspension remains a limit.
-For independent browser phones, use separate browser tabs or devices.
+To test both ends of a call, use two devices or two different browsers.
+Switching dashboard views in the same tab keeps the first call active.
 
 ## Refresh the editor after updating
 
@@ -2112,10 +2115,12 @@ setting or rewrite your automations.
 For example, let the reception phone use the provider during opening hours,
 while keeping internal calls available all day.
 
-For a fixed setting, open the SIP account configuration, expand **Outgoing
-caller ID** and change **Can call external numbers**. It applies to the
-account's browsers, SIP handsets and ESP clients. The former External calls
-switch is retired; scheduled rules keep using the same action below.
+Open the **SIP account** device in Home Assistant. Under **Configuration**,
+use **Can call external numbers**. You can also use this switch in a schedule.
+It controls the same permission as **Outgoing caller ID** in the account
+editor and applies to every phone sharing the account.
+
+If you prefer the VoIP Stack action, set up the automation as follows.
 
 1. Create an ordinary automation with your time, presence or other HA trigger.
 2. Add action **VoIP Stack: Set external call access**.

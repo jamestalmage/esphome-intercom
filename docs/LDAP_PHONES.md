@@ -104,6 +104,9 @@ the configured extension and/or external number when present. A manual contact
 with several numbers lists its extension, then its preferred number, then its
 other numbers. The other numbers are for display and caller ID only; they are
 not routing aliases. `labeledURI` provides the canonical SIP address through HA.
+A contact with a photo adds a second `labeledURI` value, see
+[Contact photos](#contact-photos). A contact's categories are listed in
+`businessCategory`.
 A callable entry without a
 numeric extension may therefore require the phone's URI-dialing support;
 assign an extension if that client can dial only numeric LDAP results.
@@ -142,9 +145,52 @@ A shared synced contact is a record under `ou=contact`:
   on the server. Other clients can offer every value.
 - `labeledURI` is the preferred number routed through Home Assistant as a SIP
   URI. A contact with no number has its own SIP address instead.
+- `businessCategory` holds the contact's categories, if it has any. A search
+  can filter on it, for example `(businessCategory=Family)`.
 
 A client dials the number or URI, never the name. Home Assistant does not
 route a synced contact's name.
+
+### Contact photos
+
+**Incoming calls on ESP displays.** When a SIP account has a linked Home
+Assistant person with a local picture, VoIP Stack sends a scoped JPEG link
+in the SIP `Call-Info` header with `purpose=icon`. This works independently
+of LDAP. The calling account's identity determines the link. A folder image
+or a contact with the same name never supplies the SIP icon.
+
+**Optional directory photos.** Enable `contact_photos` on a supported ESP
+screen to use pictures from the LDAP directory as well. This includes
+uploaded contact photos, embedded vCard photos and local folder matches.
+See [ESP display setup](ESP_REGISTRATION.md#show-a-caller-photo-on-an-esp-screen).
+
+A shared contact or SIP account with a photo has a second `labeledURI` value.
+The SIP URI still dials the same destination. The label `photo` identifies
+the image link. Select a person in the SIP account editor or set up a
+[local photo folder](CONTACT_SOURCES.md#contact-photos) for extensions.
+
+```text
+http://192.0.2.10:8123/api/voip_stack/contact_photo/<token>/<photo id>.jpg photo
+```
+
+- The host is the address phones already use for SIP. The port and scheme are
+  those of Home Assistant's own web server, so with a certificate configured in
+  Home Assistant the link uses `https`, and the phone must accept that
+  certificate.
+- The image is a 256 × 256 JPEG. The link changes when the photo changes, so a
+  phone may cache an image as long as it likes.
+- Phones cannot log in to Home Assistant, so the link needs no login. It
+  contains a token scoped to one image. Treat the URL as private. It stops
+  working once the last contact or account stops using that photo. Invalid links
+  return `404`.
+- The link points to a copy in VoIP Stack. Phones receive neither the person's
+  Home Assistant entity ID nor the original file path or login credentials.
+- A client that reads only `sip:` and `sips:` values from `labeledURI`, such
+  as older ESP firmware, ignores the link.
+
+When phones cannot reach Home Assistant's web server at that address, for
+example when it is reachable only through a reverse proxy, they cannot load
+the photos. Contacts keep working without them.
 
 ### Limits for ESP phones
 

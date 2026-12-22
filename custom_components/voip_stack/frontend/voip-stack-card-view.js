@@ -10,7 +10,7 @@
  * The style blocks contain no user-controlled data.
  */
 
-function installWheelScrollHandoff(scroller) {
+export function installWheelScrollHandoff(scroller) {
   scroller.addEventListener("wheel", (event) => {
     if (event.ctrlKey || !event.deltaY) return;
     // Let nested scroll panels consume the wheel before handing it to HA.
@@ -48,6 +48,18 @@ function installWheelScrollHandoff(scroller) {
     if (remainder) window.scrollBy(0, remainder);
     event.preventDefault();
   }, { passive: false });
+}
+
+/** Saved messages keep the icon available. Only unread messages get a badge. */
+export function renderMailboxIndicator(button, counter, available, unread) {
+  button.hidden = !available;
+  const count = Number(unread);
+  const value = available && Number.isSafeInteger(count) && count > 0 ? count : 0;
+  if (counter) {
+    counter.hidden = !value;
+    counter.textContent = value ? String(value) : "";
+  }
+  return value;
 }
 
 function mailboxButton(label, icon, handler, caption = "") {

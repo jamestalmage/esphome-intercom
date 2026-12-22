@@ -114,7 +114,7 @@
         "data_description": {
           "assist_extension": "Numeric extension from 1 to 255 digits, unique across accounts, contacts and groups.",
           "assist_pipeline": "Assist pipeline used for speech recognition, conversation and text-to-speech on telephone calls.",
-          "assist_advanced_call_context": "When disabled, Assist starts listening without an initial text message. When enabled, sends the caller name and ID, phonebook match, source and called extension once at connection. These are untrusted call metadata; a phonebook match is not authentication."
+          "assist_advanced_call_context": "When disabled, Assist starts listening without an initial text message. When enabled, VoIP Stack sends the caller name and ID, phonebook match, source and called extension once when the call connects. Treat these details as untrusted. A phonebook match is not authentication."
         }
       },
       "trunk": {
@@ -407,7 +407,8 @@
           "username": "SIP username",
           "password": "SIP password",
           "companion_receivers": "Companion phones",
-          "physical_bindings": "Physical phones"
+          "physical_bindings": "Physical phones",
+          "person": "Assigned person"
         },
         "data_description": {
           "name": "Name shown for this account in Home Assistant and the directory.",
@@ -415,7 +416,8 @@
           "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
           "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
           "companion_receivers": "**No phone to select?** In Companion Phone, open **Settings > Companion app > your server > Security > Incoming calls**. Turn it on and allow notifications and microphone access. Close this form and open it again to refresh the list.\n\nRing these Companion app devices for audio calls. Each phone answers manually and can share this account with other clients.\n\nThe official Home Assistant app doesn't support native calls yet. Our signed Android APK, [Companion Phone](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), builds on the official app and adds VoIP Stack calls. Your phone can ring even when locked, just like a WhatsApp call. You can answer through your car's Bluetooth speakerphone.\n\nAndroid may ask permission to install the APK from outside Google Play. Both apps can coexist. If Companion Phone covers your needs, running only one app saves resources.",
-          "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+          "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account.",
+          "person": "Assign this account to a Home Assistant person, even without a photo. Their local picture can appear in the directory if available. Choose Companion devices separately."
         },
         "sections": {
           "routing": {
@@ -579,7 +581,8 @@
       "voicemail_stt_unsupported": "Select an available provider that supports the chosen language and 16 kHz mono PCM audio.",
       "voicemail_stt_in_use": "Some mailboxes use these defaults. Disable their transcription or assign each a provider and language before clearing both fields.",
       "phone_transcription_requires_voicemail": "Enable voicemail before turning on transcription.",
-      "phone_transcription_unavailable": "Choose a working provider and language in Reconfigure > Voicemail transcription or check this mailbox's settings."
+      "phone_transcription_unavailable": "Choose a working provider and language in Reconfigure > Voicemail transcription or check this mailbox's settings.",
+      "invalid_account_person": "Choose a Home Assistant person or clear the field."
     },
     "abort": {
       "reconfigure_successful": "VoIP Stack reconfigured successfully.",
@@ -613,14 +616,15 @@
         },
         "sip_account": {
           "title": "SIP account",
-          "description": "Create credentials for any standard SIP/RTP phone or softphone. No vendor-specific behavior is used.",
+          "description": "Set the SIP credentials and choose which phones and apps share this account.",
           "data": {
             "name": "Account name",
             "extension": "Extension",
             "username": "SIP username",
             "password": "SIP password",
             "companion_receivers": "Companion phones",
-            "physical_bindings": "Physical phones"
+            "physical_bindings": "Physical phones",
+            "person": "Assigned person"
           },
           "data_description": {
             "name": "Name shown for this account in Home Assistant and the directory.",
@@ -628,7 +632,8 @@
             "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
             "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
             "companion_receivers": "**No phone to select?** In Companion Phone, open **Settings > Companion app > your server > Security > Incoming calls**. Turn it on and allow notifications and microphone access. Close this form and open it again to refresh the list.\n\nRing these Companion app devices for audio calls. Each phone answers manually and can share this account with other clients.\n\nThe official Home Assistant app doesn't support native calls yet. Our signed Android APK, [Companion Phone](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), builds on the official app and adds VoIP Stack calls. Your phone can ring even when locked, just like a WhatsApp call. You can answer through your car's Bluetooth speakerphone.\n\nAndroid may ask permission to install the APK from outside Google Play. Both apps can coexist. If Companion Phone covers your needs, running only one app saves resources.",
-            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+            "physical_bindings": "Add one ESPHome phone here. To keep both extensions, select the same phone on another account while it has a free line. To move it instead, remove it from the old account first. ESPHome selects the transport automatically.",
+            "person": "Assign this account to a Home Assistant person, even without a photo. Their local picture can appear in the directory if available. Choose Companion devices separately."
           },
           "sections": {
             "routing": {
@@ -713,7 +718,8 @@
             "username": "SIP username",
             "password": "SIP password",
             "companion_receivers": "Companion phones",
-            "physical_bindings": "Physical phones"
+            "physical_bindings": "Physical phones",
+            "person": "Assigned person"
           },
           "data_description": {
             "name": "Name shown for this account in Home Assistant and the directory.",
@@ -721,7 +727,8 @@
             "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
             "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
             "companion_receivers": "**No phone to select?** In Companion Phone, open **Settings > Companion app > your server > Security > Incoming calls**. Turn it on and allow notifications and microphone access. Close this form and open it again to refresh the list.\n\nRing these Companion app devices for audio calls. Each phone answers manually and can share this account with other clients.\n\nThe official Home Assistant app doesn't support native calls yet. Our signed Android APK, [Companion Phone](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), builds on the official app and adds VoIP Stack calls. Your phone can ring even when locked, just like a WhatsApp call. You can answer through your car's Bluetooth speakerphone.\n\nAndroid may ask permission to install the APK from outside Google Play. Both apps can coexist. If Companion Phone covers your needs, running only one app saves resources.",
-            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+            "physical_bindings": "Add one ESPHome phone here. To keep both extensions, select the same phone on another account while it has a free line. To move it instead, remove it from the old account first. ESPHome selects the transport automatically.",
+            "person": "Assign this account to a Home Assistant person, even without a photo. Their local picture can appear in the directory if available. Choose Companion devices separately."
           },
           "sections": {
             "routing": {
@@ -816,11 +823,16 @@
         "phone_mailbox_required": "Choose an account with voicemail enabled.",
         "invalid_external_number": "Enter one number per row, using digits and an optional leading +.",
         "phone_transcription_requires_voicemail": "Enable voicemail before turning on transcription.",
-        "phone_transcription_unavailable": "Choose a working provider and language in Reconfigure > Voicemail transcription or check this mailbox's settings."
+        "phone_transcription_unavailable": "Choose a working provider and language in Reconfigure > Voicemail transcription or check this mailbox's settings.",
+        "esphome_binding_invalid": "This ESPHome phone is unavailable or its assignment has changed. Reopen the account and check the selected phone.",
+        "esphome_binding_rename": "Save the SIP username change separately from the ESPHome phone assignment.",
+        "esphome_binding_multiple": "Select only one ESPHome phone per SIP account. You can also add desk phones.",
+        "invalid_account_person": "Choose a Home Assistant person or clear the field."
       },
       "abort": {
         "reconfigure_successful": "Phone reconfigured successfully.",
         "already_configured": "This phone already exists.",
+        "account_changed": "This SIP account changed or was removed while you were editing. Open the account again to check its current settings.",
         "phone_configured": "SIP account configured."
       }
     },
@@ -848,12 +860,14 @@
             "number": "External number",
             "sip_uri": "SIP address",
             "fallback_destination": "Destination if not handled",
-            "timeout": "Wait for an automation"
+            "timeout": "Wait for an automation",
+            "media_player": "Media player"
           },
           "data_description": {
             "extension": "Leave empty to dial the contact by its phonebook name.",
             "fallback_destination": "If no automation handles the call, forward here. Leave empty to end the call.",
-            "timeout": "Seconds before fallback if no automation takes control of the call. This is not a phone ringing duration."
+            "timeout": "Seconds before fallback if no automation takes control of the call. This is not a phone ringing duration.",
+            "media_player": "Choose the player for a live one-way announcement. Leave the SIP address and number blank."
           },
           "sections": {
             "compatibility": {
@@ -1347,7 +1361,8 @@
             "username": "SIP username",
             "password": "SIP password",
             "companion_receivers": "Companion phones",
-            "physical_bindings": "Physical phones"
+            "physical_bindings": "Physical phones",
+            "person": "Assigned person"
           },
           "data_description": {
             "name": "Name shown for this account in Home Assistant and the directory.",
@@ -1355,7 +1370,8 @@
             "username": "Use this username on phones and SIP clients. Leave empty to generate one from the account name.",
             "password": "Password used by phones and SIP clients. When editing, leave blank to keep the current password.",
             "companion_receivers": "**No phone to select?** In Companion Phone, open **Settings > Companion app > your server > Security > Incoming calls**. Turn it on and allow notifications and microphone access. Close this form and open it again to refresh the list.\n\nRing these Companion app devices for audio calls. Each phone answers manually and can share this account with other clients.\n\nThe official Home Assistant app doesn't support native calls yet. Our signed Android APK, [Companion Phone](https://github.com/n-IA-hane/companion-phone/releases/download/v2026.12.0-test.1/Companion-Phone-2026.12.0-test.1.apk), builds on the official app and adds VoIP Stack calls. Your phone can ring even when locked, just like a WhatsApp call. You can answer through your car's Bluetooth speakerphone.\n\nAndroid may ask permission to install the APK from outside Google Play. Both apps can coexist. If Companion Phone covers your needs, running only one app saves resources.",
-            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account."
+            "physical_bindings": "Choose the physical phones linked to this account. Browser clients can share the same account.",
+            "person": "Assign this account to a Home Assistant person, even without a photo. Their local picture can appear in the directory if available. Choose Companion devices separately."
           },
           "sections": {
             "routing": {
@@ -1481,7 +1497,8 @@
         "invalid_phone_admin_credentials": "Enter valid administrative credentials for this phone.",
         "invalid_external_number": "Enter one number per row, using digits and an optional leading +.",
         "phone_transcription_requires_voicemail": "Enable voicemail before turning on transcription.",
-        "phone_transcription_unavailable": "Choose a working provider and language in Reconfigure > Voicemail transcription or check this mailbox's settings."
+        "phone_transcription_unavailable": "Choose a working provider and language in Reconfigure > Voicemail transcription or check this mailbox's settings.",
+        "invalid_account_person": "Choose a Home Assistant person or clear the field."
       },
       "abort": {
         "configure_pbx_first": "Configure the PBX and enable physical phone provisioning first.",
@@ -1512,7 +1529,8 @@
     "contact_type": {
       "options": {
         "contact": "Number or SIP address",
-        "automation": "Automation"
+        "automation": "Automation",
+        "media": "Media"
       }
     },
     "dtmf_result": {
@@ -1850,7 +1868,7 @@
     },
     "default_trunk_missing": {
       "title": "Choose the default outgoing SIP trunk",
-      "description": "No existing trunk is selected as the default. Open VoIP Stack, reconfigure the desired line and enable \"Use as the default outgoing trunk\". Alternatively, select a line in the phone options or call action. Deleting a line never silently selects another provider."
+      "description": "No existing trunk is selected as the default. Open VoIP Stack, reconfigure the desired line and enable \"Default outgoing connection\". Alternatively, select a line in the phone options or call action. Deleting a line never silently selects another provider."
     },
     "duplicate_extensions": {
       "title": "Duplicate phone extensions",
@@ -2241,6 +2259,9 @@
     },
     "collected_external_destination_denied": {
       "message": "The collected digits select an outgoing trunk. Choose a local extension, or enable Allow external numbers on this action only if callers should be allowed to dial out."
+    },
+    "invalid_account_person": {
+      "message": "Choose a Home Assistant person or clear the field."
     }
   },
   "entity": {
@@ -2265,6 +2286,29 @@
           "in_call": "In call",
           "held": "Held",
           "terminating": "Terminating"
+        }
+      },
+      "esphome_line": {
+        "name": "SIP line {username} ({line})",
+        "state": {
+          "connected": "Registered",
+          "disconnected": "Not registered",
+          "connecting": "Registering",
+          "disconnecting": "Unregistering"
+        },
+        "state_attributes": {
+          "line_id": {
+            "name": "Line ID"
+          },
+          "username": {
+            "name": "SIP username"
+          },
+          "registrar": {
+            "name": "SIP registrar"
+          },
+          "selected": {
+            "name": "Default line"
+          }
         }
       },
       "physical_phone_provisioning": {
@@ -2322,6 +2366,9 @@
       },
       "service_enabled": {
         "name": "Enabled"
+      },
+      "phone_endpoint_allow_external_calls": {
+        "name": "Can call external numbers"
       }
     },
     "binary_sensor": {
@@ -3762,6 +3809,10 @@
         "ring_group": {
           "name": "Ring groups",
           "description": "Add this destination to existing ring groups. The group editor keeps the ordered member list."
+        },
+        "media_player": {
+          "name": "Media player",
+          "description": "Choose the player for a live one-way announcement. Leave the SIP address and number blank."
         }
       },
       "sections": {
@@ -3782,7 +3833,7 @@
           "description": "Choose existing groups and whether this destination rings when a conference starts."
         },
         "media": {
-          "name": "Media",
+          "name": "SIP audio",
           "description": "Manual audio formats and packet limits. Leave empty to negotiate automatically."
         }
       }
@@ -3968,6 +4019,10 @@
         "media_client_id": {
           "name": "Browser document",
           "description": "Select the HA card or popup that owns the active call. Requires that call's ID."
+        },
+        "person": {
+          "name": "Assigned person",
+          "description": "Choose a Home Assistant person. Omit this field to keep the current assignment or pass an empty string in YAML to remove it."
         }
       },
       "sections": {
@@ -4014,6 +4069,10 @@
         "ring_group": {
           "name": "Optional Ring Group",
           "description": "Adds this registered SIP endpoint account to one or more ring groups. Use a comma-separated list for multiple groups."
+        },
+        "person": {
+          "name": "Assigned person",
+          "description": "Choose a Home Assistant person. Omit this field to keep the current assignment or pass an empty string in YAML to remove it."
         }
       },
       "sections": {
@@ -4065,7 +4124,7 @@
     },
     "list_accounts": {
       "name": "List SIP Endpoint Accounts",
-      "description": "List local SIP accounts, their external call permissions and number exceptions without passwords. Administrators only."
+      "description": "List local SIP accounts, assigned people, external call permissions and number exceptions without passwords. Administrators only."
     },
     "capture_sip": {
       "name": "Capture SIP signaling",
@@ -4182,7 +4241,7 @@
       "fields": {
         "timeout": {
           "name": "Total waiting limit",
-          "description": "Maximum wait after the call is answered, including pauses between digits. Omit to use the PBX keypad-input limit."
+          "description": "Starts when the call is answered and includes the prompt and pauses between digits. Omit to use the PBX keypad-input limit."
         },
         "max_digits": {
           "name": "Maximum digits",
@@ -4203,6 +4262,22 @@
         "inter_digit_timeout": {
           "name": "Pause between digits",
           "description": "After the first digit, this pause completes the collected input. Defaults to 3 seconds. No end key is required; the total wait limit still applies."
+        },
+        "tts_entity_id": {
+          "name": "Text-to-speech provider"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "language": {
+          "name": "Language",
+          "description": "Omit to use the provider's default language."
+        },
+        "options": {
+          "name": "Provider options"
+        },
+        "media": {
+          "name": "Audio file"
         }
       },
       "sections": {
@@ -4213,6 +4288,10 @@
         "specific_call": {
           "name": "Specific call",
           "description": "Only for manual testing or controlling a different call. Leave empty in an automation started by a native VoIP trigger."
+        },
+        "prompt": {
+          "name": "Optional prompt",
+          "description": "Choose a text-to-speech provider and message or select an audio file. The first key stops the prompt and counts toward the input unless it is the end key."
         }
       }
     },

@@ -41,9 +41,11 @@ from ...sip.trunk_access import call_external_call_denied, is_any_trunk_uri
 from ....core.sip import make_call_id, parse_sip_uri, sip_endpoints_equal
 from ...media.sip_bridge import prepare_pending_video_connection
 from ....core.media.bridge_video import video_bridge_offer_formats
+from ....pbx.account.phone_endpoint import EndpointKind
 from ....drivers.sip.sip_client import SipCallClient
 
 if TYPE_CHECKING:
+    from ....pbx.call.leg_driver import LegDriver
     from ....pbx.plan.peer import Peer
     from ....pbx.plan.roster import RosterEntry
     from ....drivers.sip.sip_listener import SipInvite
@@ -66,6 +68,35 @@ class OutboundLegPolicy:
     use_trunk_flow: bool = False
     allow_video: bool = True
     trunk_id: str = ""
+
+
+def _incoming_icon(hass, member_entry, uri, invite, source_call_id: str, source_driver: LegDriver | None) -> str:
+    """Share a linked person's picture only with this registered screen."""
+    if member_entry is None or not member_entry.sip_contacts.registered:
+        return ""
+    contact = next((row for row in member_entry.sip_contacts.contacts()
+                    if row.uri == uri and row.lease is not None), None)
+    if contact is None or "Call-Info-Icon/1" not in contact.media.user_agent.split():
+        return ""
+    # Caller ID is presentation data. Only an internal source already
+    # admitted to this call may publish the associated person.
+    from ...runtime.entry import sip_endpoint_runtime
+    from ...contacts.photo_http import person_photo_url
+
+    calls = sip_endpoint_runtime(hass)
+    call_id = source_call_id or (source_driver.session.call_id if source_driver is not None
+                                 else getattr(invite, "call_id", ""))
+    session = calls.get_session(call_id) if calls is not None and call_id else None
+    if (session is None or not session.live or session.routing_origin.inbound_trunk_id
+            or session.routing_origin.ingress == "trunk" or getattr(invite, "received_via_trunk", False)):
+        return ""
+    # During REFER the session still describes the old conversation until
+    # the new leg answers. The retained participant already owns this offer.
+    if source_driver is not None:
+        if source_driver.session is not session or not source_driver.current():
+            return ""
+        return person_photo_url(hass, source_driver.endpoint_id)
+    return person_photo_url(hass, session.participants.source_endpoint_id)
 
 
 @dataclass(slots=True)
@@ -154,6 +185,7 @@ class EndpointDialer:
         order: int = 0,
         invite: SipInvite | None = None,
         source_call_id: str = "",
+        source_driver: LegDriver | None = None,
         source_capabilities=None,
         port_reservation: RtpPortReservation | None = None,
         roster_entry_override: RosterEntry | None = None,
@@ -266,6 +298,15 @@ class EndpointDialer:
             sip_send_formats = list(rtp_audio_profile.send_formats)
             sip_recv_formats = list(rtp_audio_profile.recv_formats)
             target_video_codec = peer_video_codec(peer_target, member_entry)
+            target_kind = (
+                getattr(target_endpoint, "kind", None)
+                or getattr(peer_target, "endpoint_kind", None)
+                or getattr(getattr(member_entry, "reference", None), "endpoint_kind", None)
+            )
+            prefer_constrained_baseline = None
+            if not policy.use_trunk_flow and target_kind == EndpointKind.SIP_ACCOUNT:
+                profiles = member_entry.sip_contacts.media.h264_receive_profiles if member_entry else ()
+                prefer_constrained_baseline = "baseline" not in profiles
             video_failure_reason = ""
             trunk = (
                 sip_trunk(self.hass, policy.trunk_id) if policy.trunk_id else sip_trunk(self.hass)
@@ -291,6 +332,7 @@ class EndpointDialer:
                     video_offer_formats = codec_policy.video_formats(
                         source_capabilities.video_offer.formats(
                             target_codec=target_video_codec,
+                            prefer_constrained_baseline=prefer_constrained_baseline,
                             enable_transcoding=bool(
                                 self.config.get(CONF_VIDEO_TRANSCODING, False)
                             ),
@@ -363,7 +405,9 @@ class EndpointDialer:
                         replace(invite.send_video_format, direction=video_offer_direction),
                         source_receive=replace(invite.recv_video_format, direction=video_offer_direction),
                         enable_transcoding=bool(self.config.get(CONF_VIDEO_TRANSCODING, False)),
-                        target_codec=target_video_codec)
+                        target_codec=target_video_codec,
+                        prefer_constrained_baseline=prefer_constrained_baseline,
+                    )
             # These RTP rows are the complete engine plan; the SIP writer
             # numbers them without expanding a second capability catalog.
             caller_user = policy.local_uri_user or (invite.routing_caller if invite is not None else local_name)
@@ -378,6 +422,8 @@ class EndpointDialer:
                     caller_name=local_name, source_call_id=source_call_id,
                 )
             client = SipCallClient(
+                caller_icon=("" if policy.use_trunk_flow else
+                             _incoming_icon(self.hass, member_entry, uri, invite, source_call_id, source_driver)),
                 audio_profile=rtp_audio_profile,
                 compact_direct_udp_invite=explicit_udp_address_book_route(member_entry, uri, trunk=policy.use_trunk_flow),
                 audio_rtcp_min_interval=float(self.config["audio_rtcp_min_interval"]),

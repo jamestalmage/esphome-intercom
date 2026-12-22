@@ -51,6 +51,12 @@ const checks = [
   [{{ language: "cs" }}, "Call with *42 $& {{name}} ended.", "Hovor s *42 $& {{name}} skončil."],
   [{{ language: "de" }}, "Call with *42 $& {{name}} ended.", "Gespräch mit *42 $& {{name}} beendet."],
   [{{ language: "pt" }}, "Call with *42 $& {{name}} ended.", "Chamada com *42 $& {{name}} encerrada."],
+  [{{ language: "ar" }}, "Answer", "ردّ"],
+  [{{ language: "ar-LB" }}, "Call popups", "نوافذ المكالمات المنبثقة"],
+  [{{ language: "ar" }}, "No messages", "لا توجد رسائل"],
+  [{{ language: "ar" }}, "Calling Answer...", "جارٍ الاتصال بـ Answer..."],
+  [{{ language: "ar" }}, "Call with *42 $& {{name}} ended.", "انتهت المكالمة مع *42 $& {{name}}."],
+  [{{ language: "ar" }}, "Reason: Busy", "السبب: مشغول"],
   [{{ language: "fr" }}, "Call popups", "Call popups"],
   [{{ language: "cs" }}, "Unknown provider response", "Unknown provider response"],
 ];
@@ -60,6 +66,58 @@ for (const [hass, source, expected] of checks) {{
 }}
 """
     subprocess.run(["node", "--input-type=module", "--eval", script], check=True)
+
+
+def test_contacts_panel_translates_filters_exports_and_import_previews() -> None:
+    script = r"""
+import assert from "node:assert/strict";
+const { voipStackTranslate } = await import(process.argv[1]);
+const labels = ["Contact type", "Edit in VoIP Stack", "Export", "Download"];
+const locales = {
+  "cs-CZ": ["Typ kontaktu", "Upravit ve VoIP Stack", "Exportovat", "Stáhnout"],
+  "pt-BR": ["Tipo de contato", "Editar no VoIP Stack", "Exportar", "Baixar"],
+  "de-DE": ["Kontakttyp", "In VoIP Stack bearbeiten", "Exportieren", "Herunterladen"],
+  "it-IT": ["Tipo di contatto", "Modifica in VoIP Stack", "Esporta", "Scarica"],
+  "ar-LB": ["نوع جهة الاتصال", "تعديل في VoIP Stack", "تصدير", "تنزيل"],
+};
+const messages = [
+  "1 contact", "Exported 1 contact.", "Import without 1 conflicting contact", "Skipped 1 conflicting contact",
+  "Search by name, extension, number or category", "All types", "Address book contact",
+  "Integration contact", "Paging group", "Call queue", "Assist", "Service", "Group",
+  "Internal destinations", "Read-only", "Synced",
+  "ESP phone directory · {internal} internal destinations · {shown} of {total} shared address book contacts fit",
+  "ESP phone directory · {internal} internal destinations · {budget} slots available for address book contacts",
+  "{budget} slots for address book contacts · {reserve} reserved for static contacts",
+  "Export format", "Export all pages matching your filters. Only shared contacts are included by default.",
+  "Include contacts that are not shared", "No contacts match these export settings.", "Exported {count} contacts.",
+  "Choose a vCard (.vcf), CSV or VoIP Stack JSON file. Embedded vCard photos are resized. Logos, sounds and keys are removed.",
+  "New {new} · Matches {matches} · Conflicts {conflicts} · Errors {errors}",
+  "New {new} · Updates {updates} · Duplicates {duplicates} · Conflicts {conflicts} · Errors {errors}",
+  "Update", "Update if changed", "Some contacts cannot be imported. Replace still removes every existing manual contact.",
+  "Managed destinations", "Matched", "Changed", "Missing", "Matched {matched} · Changed {changed} · Missing {missing}",
+  "Import only changes manual contacts. VoIP Stack JSON can also restore missing media and automation destinations separately.",
+  "Create {name} in VoIP Stack? This adds the call destination only. Set up any Home Assistant automation separately.",
+  "Call destination added.", "Timeout {seconds} s", "Fallback destination {destination}",
+  "Contacts changed. Review the new preview before importing.",
+  "Choose a VoIP Stack JSON export from Contacts.",
+  "No contacts can be imported. Existing contacts were kept.",
+  "This export is too large. Narrow the filters and try again.",
+  "Some saved contacts cannot be read.",
+  "This call destination cannot be added. Check its settings in VoIP Stack.",
+  "The file contains too many contacts. Split it into smaller files.",
+];
+const placeholders = text => (text.match(/\{\w+\}/g) || []).sort();
+for (const [language, expected] of Object.entries(locales)) {
+  const translate = text => voipStackTranslate({ language }, text);
+  assert.deepEqual(labels.map(translate), expected);
+  for (const source of messages) {
+    const translated = translate(source);
+    assert.notEqual(translated, source, language + " " + source);
+    assert.deepEqual(placeholders(translated), placeholders(source), language + " " + source);
+  }
+}
+"""
+    subprocess.run(["node", "--input-type=module", "--eval", script, MODULE.as_uri()], check=True)
 
 
 def test_frontend_translates_end_reasons_and_wrapped_errors() -> None:

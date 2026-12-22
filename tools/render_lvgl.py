@@ -226,6 +226,225 @@ def phone_geometry(config):
     raise ValueError("Production phone geometry changed; refusing to invent a dialer layout")
 
 
+def account_probes():
+    """Deliver account changes through the page callback and tap actual LVGL rows."""
+    updates = r'''
+      using State = esphome::voip_stack::RegistrationState;
+      using Line = esphome::voip_stack::SipAccountSummary;
+      esphome::ui_fixture::PointerProbe input(lv_display_get_default());
+      auto *panel = id(settings_accounts_controls);
+      auto *wrapper = id(settings_page_wrapper);
+      auto check = [&](unsigned count) {
+        lv_obj_update_layout(wrapper);
+        lv_refr_now(nullptr);
+        if (lv_obj_is_hidden(id(ui_sip_accounts)) != (count != 0) ||
+            strcmp(lv_label_get_text(id(ui_sip_accounts)), "No SIP accounts") ||
+            lv_obj_get_child_count(panel) < count + 1 || lv_obj_get_child_count(panel) > 5) ::exit(122);
+        for (unsigned i = 1; i < lv_obj_get_child_count(panel); ++i) {
+          auto *row = lv_obj_get_child(panel, i);
+          if (lv_obj_is_hidden(row) != (i > count)) ::exit(122);
+        }
+        const auto directions = lv_obj_get_scroll_dir(wrapper);
+        if ((lv_obj_get_scroll_bottom(wrapper) < 0 && lv_obj_get_scroll_top(wrapper) > 0) ||
+            bool(directions & LV_DIR_TOP) != (lv_obj_get_scroll_top(wrapper) > 0) ||
+            bool(directions & LV_DIR_BOTTOM) != (lv_obj_get_scroll_bottom(wrapper) > 0)) ::exit(123);
+      };
+      auto row = [&](int index, const char *name, const char *state, const char *action) {
+        auto *button = lv_obj_get_child(panel, index);
+        auto *title = lv_obj_get_child(button, 0);
+        auto *status = lv_obj_get_child(button, 1);
+        auto *choice = lv_obj_get_child(button, 2);
+        const uint32_t color = !strcmp(state, "Connected") ? 0x72E6A3 :
+                               !strcmp(state, "Disconnected") ? 0xFFAE7A : 0x92CFFF;
+        if (strcmp(lv_label_get_text(title), name) || lv_label_get_recolor(title) ||
+            strcmp(lv_label_get_text(status), state) ||
+            !lv_color_eq(lv_obj_get_style_text_color(status, LV_PART_MAIN), lv_color_hex(color)) ||
+            lv_obj_is_hidden(choice) != (action == nullptr) ||
+            (action && strcmp(lv_label_get_text(choice), action)) ||
+            lv_obj_is_clickable(button) != (action && !strcmp(action, "Set as default")) ||
+            lv_obj_is_checked(button) != (action && !strcmp(action, "Outgoing default"))) {
+          fprintf(stderr, "UI_OPTIONS unexpected account row %d: %s %s\n", index,
+                  lv_label_get_text(title), lv_label_get_text(status));
+          ::exit(124);
+        }
+        return button;
+      };
+      auto point = [&](lv_obj_t *button) {
+        lv_area_t box, viewport;
+        lv_obj_get_coords(wrapper, &viewport);
+        lv_obj_get_coords(button, &box);
+        lv_obj_scroll_to_y(wrapper, lv_obj_get_scroll_y(wrapper) +
+            (box.y1 + box.y2 - viewport.y1 - viewport.y2) / 2, LV_ANIM_OFF);
+        input.pump();
+        lv_obj_get_coords(button, &box);
+        const int width = lv_obj_get_width(wrapper), height = lv_obj_get_height(wrapper);
+        const int dx = std::max(width / 2 - box.x1, box.x2 + 1 - width / 2);
+        const int dy = std::max(height / 2 - box.y1, box.y2 + 1 - height / 2);
+        if (dx > width / 2 || dy > height / 2 ||
+            (width == height && dx * dx + dy * dy > width * width / 4)) ::exit(127);
+        return lv_point_t{(box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2};
+      };
+      Line first{"ha", "Test", true, State::REGISTERED, 200, true};
+      Line office{"office", "Daniele", true, State::REGISTERED, 200};
+      check(2);
+      row(1, "Test (ha)", "Connected", "Outgoing default");
+      auto p = point(row(2, "Daniele (office)", "Disconnected", nullptr));
+      input.tap(p.x, p.y);
+      id(phone).publish_accounts({first, {"office", "Daniele", false, State::REGISTERING, 0}});
+      check(2);
+      row(2, "Daniele (office)", "Connecting", nullptr);
+      id(phone).publish_accounts({first, {"office", "Daniele", true, State::UNREGISTERING, 0}});
+      check(2);
+      row(2, "Daniele (office)", "Disconnecting", nullptr);
+      id(phone).publish_accounts({first, {"office", "Desk #1", false, State::FAILED, 0}});
+      check(2);
+      row(2, "Desk #1 (office)", "Disconnected", nullptr);
+      id(phone).publish_accounts({first, office});
+      check(2);
+      p = point(row(2, "Daniele (office)", "Connected", "Set as default"));
+      input.swipe(p.x, p.y, p.x + 40, p.y);
+      if (id(phone).selection_requests != 0) ::exit(128);
+      input.tap(p.x, p.y);
+      if (id(phone).selection_requests != 1 || id(phone).requested_line != "office") ::exit(129);
+      // Only a new summary can confirm a selection.
+      row(1, "Test (ha)", "Connected", "Outgoing default");
+      first.selected = false;
+      office.selected = true;
+      id(phone).publish_accounts({first, office});
+      check(2);
+      row(1, "Test (ha)", "Connected", "Set as default");
+      row(2, "Daniele (office)", "Connected", "Outgoing default");
+      Line second{"ha:2", "Test", true, State::REGISTERING, 200};
+      Line third{"ha:3", "Desk", true, State::REGISTERED, 200};
+      Line fourth{"ha:4", "Desk", true, State::REGISTERED, 200};
+      first.selected = true;
+      id(phone).publish_accounts({first, second, third, fourth});
+      check(4);
+      p = point(row(2, "Test (ha:2)", "Connected", "Set as default"));
+      input.press(p.x, p.y);
+      id(phone).publish_accounts({first, third, fourth});
+      input.release();
+      check(3);
+      row(2, "Desk (ha:3)", "Connected", "Set as default");
+      if (id(phone).selection_requests != 1) ::exit(130);
+      p = point(row(3, "Desk (ha:4)", "Connected", "Set as default"));
+      input.tap(p.x, p.y);
+      if (id(phone).selection_requests != 2 || id(phone).requested_line != "ha:4") ::exit(131);
+      id(phone).publish_accounts({});
+      check(0);
+      id(phone).publish_accounts({second});
+      check(1);
+      p = point(row(1, "Test (ha:2)", "Connected", "Set as default"));
+      input.tap(p.x, p.y);
+      if (id(phone).selection_requests != 3 || id(phone).requested_line != "ha:2") ::exit(132);
+      id(phone).publish_accounts({first});
+      check(1);
+      p = point(row(1, "Test (ha)", "Connected", nullptr));
+      input.tap(p.x, p.y);
+      if (id(phone).selection_requests != 3) ::exit(133);
+      printf("UI_OPTIONS account_callback=pass lines=4 transitions=pass literal_hash=pass clear=pass restore=pass\n");
+      printf("UI_OPTIONS selection=pass stale_press=pass swipe=pass writes=3\n");
+    '''
+    return [{"lambda": Lambda(updates)}, {"snapshot.take": {"id": "render_display", "filename": "single"}}]
+
+
+def settings_group_probes(host, declared, page_id):
+    """Tap the production headers on both round and rectangular screens."""
+    groups = []
+    for name in ("audio", "voice", "voip", "accounts", "sendspin", "power"):
+        button = f"settings_{name}_button"
+        if button not in declared:
+            continue
+        panel = "settings_general_controls" if name == "audio" else f"settings_{name}_controls"
+        if panel not in declared:
+            raise ValueError(f"{button} has no matching Options group")
+        groups.append((name, button, panel))
+    if not groups or groups[0][0] != "audio":
+        raise ValueError("Missing production Audio group")
+
+    # Keep one probe in the host binary. Drive LVGL's pointer, without setting
+    # any visibility flags or invoking the expand/collapse callbacks by hand.
+    code = r'''
+      esphome::ui_fixture::PointerProbe input(lv_display_get_default());
+      auto *wrapper = id(settings_page_wrapper);
+      struct Group { const char *name; lv_obj_t *button, *panel; };
+      Group groups[] = {GROUPS};
+      const auto writes = id(ui_owner_writes);
+      lv_obj_update_layout(wrapper);
+      if (target >= 0) {
+        auto *button = groups[target].button;
+        lv_area_t box, viewport;
+        lv_obj_get_coords(wrapper, &viewport);
+        lv_obj_get_coords(button, &box);
+        const int offset = (box.y1 + box.y2 - viewport.y1 - viewport.y2) / 2;
+        lv_obj_scroll_to_y(wrapper, lv_obj_get_scroll_y(wrapper) + offset, LV_ANIM_OFF);
+        input.pump();
+        lv_obj_get_coords(button, &box);
+        input.tap((box.x1 + box.x2) / 2, (box.y1 + box.y2) / 2);
+        input.pump(300);
+      }
+      lv_obj_update_layout(wrapper);
+      if (target >= 0 && !expanded && lv_obj_get_scroll_y(wrapper) != 0) {
+        fprintf(stderr, "UI_OPTIONS closing a section left the menu scrolled\n");
+        ::exit(126);
+      }
+      const int width = lv_obj_get_width(wrapper), height = lv_obj_get_height(wrapper);
+      for (int i = 0; i < int(std::size(groups)); ++i) {
+        const auto &group = groups[i];
+        const bool open = expanded && i == target;
+        if (lv_obj_is_hidden(group.panel) == open || lv_obj_is_checked(group.button) != open ||
+            strcmp(lv_label_get_text(lv_obj_get_child(group.button, -1)), open ? "-" : "+") != 0 ||
+            lv_obj_get_parent(group.panel) != wrapper ||
+            lv_obj_get_parent(group.button) != wrapper || (open && lv_obj_get_height(group.panel) <= 0)) {
+          fprintf(stderr, "UI_OPTIONS group=%s expected_open=%d\n", group.name, int(open));
+          ::exit(120);
+        }
+        // Check the label and indicator, not the rectangular background. A
+        // round panel may clip the button corners even when both labels fit.
+        if (!open) continue;
+        for (int child : {0, -1}) {
+          lv_area_t text;
+          lv_obj_get_coords(lv_obj_get_child(group.button, child), &text);
+          const int dx = std::max(width / 2 - text.x1, text.x2 + 1 - width / 2);
+          const int dy = std::max(height / 2 - text.y1, text.y2 + 1 - height / 2);
+          if (dx > width / 2 || dy > height / 2 ||
+              (width == height && dx * dx + dy * dy > width * width / 4)) {
+            fprintf(stderr, "UI_OPTIONS clipped=%s child=%d bounds=%d,%d,%d,%d\n",
+                    group.name, child, text.x1, text.y1, text.x2, text.y2);
+            ::exit(125);
+          }
+        }
+      }
+      if (lv_screen_active() != id(SETTINGS_PAGE)->obj || id(ui_owner_writes) != writes) ::exit(121);
+      printf("UI_OPTIONS group=%s expanded=%u exclusive=pass writes=0\n",
+             target < 0 ? "initial" : groups[target].name, unsigned(expanded));
+      lv_refr_now(nullptr);
+    '''
+    entries = ", ".join(f'{{"{name}", id({button}), id({panel})}}' for name, button, panel in groups)
+    code = code.replace("GROUPS", entries).replace("SETTINGS_PAGE", page_id)
+    host["script"].append({"id": "ui_probe_group", "parameters": {"target": "int", "expanded": "bool"},
+                           "then": [{"lambda": Lambda(code)}]})
+
+    def tap(index, expanded):
+        return {"script.execute": {"id": "ui_probe_group", "target": index, "expanded": expanded}}
+
+    def snapshot(name):
+        return {"snapshot.take": {"id": "render_display", "filename": name}}
+
+    # Check closing an open group, then directly switching groups. Leave
+    # Audio expanded for the slider, scrolling and hidden-page probes below.
+    actions = [tap(-1, False), snapshot("top"), tap(0, True), tap(0, False)]
+    for index in [*range(1, len(groups)), 0]:
+        name = groups[index][0]
+        actions.extend([tap(index, True), snapshot(name)])
+        if name == "voip":
+            actions.append(tap(index, False))
+        if name == "accounts":
+            actions.extend(account_probes())
+    actions.append({"lambda": Lambda("lv_obj_scroll_to_y(id(settings_page_wrapper), 0, LV_ANIM_OFF); lv_refr_now(nullptr);")})
+    return actions
+
+
 def make_host_config(config, page_id, width, height, build_parent, pointer=False):
     lvgl = config["lvgl"]
     if isinstance(lvgl, list):
@@ -341,9 +560,12 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
     target.update({"id": "render_lvgl", "displays": ["render_display"],
                    "pages": contextual
                             + [yaml_input(p) for p in phone_pages] + [yaml_input(page)]})
-    if pointer:
-        host["external_components"] = [{"source": str(ROOT / "tests/fixtures/lvgl_host"), "components": ["ui_fixture"]}]
-        host["ui_fixture"] = {"idle_animation_id": "idle_anim"}
+    host["external_components"] = [{"source": str(ROOT / "tests/fixtures/lvgl_host"), "components": ["ui_fixture"]}]
+    host["ui_fixture"] = {"idle_animation_id": "idle_anim"} if pointer else {}
+    if "ui_sip_accounts" in declared:
+        stack = Path(os.environ.get("VOIP_STACK_REPO", ROOT.parent / "esphome-voip-stack"))
+        host["esphome"]["build_flags"] = ["-DUSE_ESPHOME_VOIP_REGISTRATION",
+                                          "-DVOIP_REGISTRATION_CAPACITY=4", f"-I{stack.resolve()}"]
     if top_layer:
         target["top_layer"] = yaml_input(top_layer)
     host["lvgl"] = target
@@ -356,9 +578,6 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
     required -= {str(item["id"]) for item in host["globals"]}
     # Bind the native setting through its optional entity when the real profile
     # has one; PBX-only profiles retain the same authoritative phone interface.
-    if "phone" in required:
-        host["external_components"] = [{"source": str(ROOT / "tests/fixtures/lvgl_host"), "components": ["ui_fixture"]}]
-        host.setdefault("ui_fixture", {})
     if "phone" in required and find_id(config, "switch", "voip_conference_ring"):
         required.add("voip_conference_ring")
         host["ui_fixture"]["conference_ring_id"] = "voip_conference_ring"
@@ -385,7 +604,6 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
                 "update_interval": "never",
                 "set_action": [{"lambda": Lambda("id(ui_owner_writes)++; if (id(ui_accept_writes)) id(" + owner + ").publish_state(x);")}]})
         elif find_id(config, "media_player", owner):
-            host["external_components"] = [{"source": str(ROOT / "tests/fixtures/lvgl_host"), "components": ["ui_fixture"]}]
             host.setdefault("media_player", []).append({"platform": "ui_fixture", "id": owner})
         elif find_id(config, "text_sensor", owner):
             host.setdefault("text_sensor", []).append({"platform": "template", "id": owner, "update_interval": "never"})
@@ -460,7 +678,6 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
     '''
     if host.get("media_player"):
         probe += 'if (id(speaker_media_player).writes != 0) ::exit(47);\n'
-    capture.append({"lambda": Lambda(probe)})
     # Keep global overlays in the scene. Test data gives otherwise blank clock
     # and battery labels their realistic worst-case width, without restyling.
     overlay_ids = {str(n.get("id")) for n in nodes(top_layer)}
@@ -470,6 +687,8 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
             capture.append({"lvgl.label.update": {"id": label, "text": value}})
     if policy:
         capture.append({"lambda": Lambda("auto *target = id(" + page_id + ")->obj;\n" + policy)})
+    capture.extend(settings_group_probes(host, declared, page_id))
+    capture.append({"lambda": Lambda(probe)})
     # The title is ordinary scroll content, not a second fixed viewport. Check
     # actual LVGL coordinates before taking the same top/middle/end snapshots.
     capture.append({"lambda": Lambda(r"""
@@ -481,7 +700,7 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
           lv_obj_get_scrollbar_mode(wrapper) != LV_SCROLLBAR_MODE_AUTO) ::exit(90);
       lv_area_t before, divider;
       lv_obj_get_coords(header, &before);
-      lv_obj_get_coords(lv_obj_get_child(id(settings_audio_column), 0), &divider);
+      lv_obj_get_coords(id(settings_audio_button), &divider);
       const int gap = divider.y1 - before.y2 - 1;
       if (gap < 0 || gap > std::max(12, int(lv_display_get_vertical_resolution(lv_display_get_default())) / 32)) ::exit(91);
       const int maximum = lv_obj_get_scroll_bottom(wrapper);
@@ -495,8 +714,8 @@ def make_host_config(config, page_id, width, height, build_parent, pointer=False
       printf("UI_OPTIONS flow_header=pass scrollbar_auto=pass top=%d gap=%d max_scroll=%d\n",
              int(before.y1), gap, maximum);
     """)})
-    for position in ("top", "mid", "end"):
-        amount = "0" if position == "top" else "lv_obj_get_scroll_bottom(id(settings_page_wrapper)) / 2" if position == "mid" else "LV_COORD_MAX"
+    for position in ("mid", "end"):
+        amount = "lv_obj_get_scroll_bottom(id(settings_page_wrapper)) / 2" if position == "mid" else "LV_COORD_MAX"
         capture.extend([
             {"lambda": Lambda("lv_obj_scroll_to_y(id(settings_page_wrapper), " + amount + ", LV_ANIM_OFF); lv_refr_now(nullptr);")},
             {"snapshot.take": {"id": "render_display", "filename": position}},
@@ -996,12 +1215,19 @@ def main():
         parser.error("--status-only and --pointer qualify different scopes")
     if args.rotation and args.buffer_percent is None:
         parser.error("--rotation requires an explicit --buffer-percent comparison")
-    capture_names = ("off", "on") if args.status_only else ("top", "mid", "end")
     args.output.mkdir(parents=True, exist_ok=True)
     args.build_parent.mkdir(parents=True, exist_ok=True)
     production = yaml_util.load_yaml(args.input)
     config, page_hash = (make_status_config(production, args.page, args.width, args.height, args.build_parent)
                          if args.status_only else make_host_config(production, args.page, args.width, args.height, args.build_parent, args.pointer))
+    if source := os.environ.get("LVGL_HOST_SOURCE"):
+        from esphome.components.lvgl import LVGL_VERSION
+        root = Path(source).resolve()
+        if json.loads((root / "library.json").read_text())["version"] != LVGL_VERSION:
+            raise ValueError(f"LVGL_HOST_SOURCE must match ESPHome's LVGL {LVGL_VERSION}")
+        config["esphome"]["libraries"] = [f"lvgl/lvgl={root.as_uri()}"]
+    capture_names = [action["snapshot.take"]["filename"] for action in config["esphome"]["on_boot"][-1]["then"]
+                     if "snapshot.take" in action]
     if args.buffer_percent is not None:
         apply_buffer_rotation(config, args.width, args.height, args.buffer_percent, args.rotation)
     path = args.build_parent / "host.yaml"
@@ -1043,8 +1269,9 @@ def main():
                 shutil.move(stale, archive / stale.name)
         with (args.output / "run.log").open("w") as stream:
             ran = subprocess.run(
-                [str(executable)], stdout=stream, stderr=subprocess.STDOUT, timeout=30, cwd=args.output,
-                env={**os.environ, "ESPHOME_SNAPSHOT_DIR": str(captures)},
+                [str(executable)], stdout=stream, stderr=subprocess.STDOUT, timeout=45, cwd=args.output,
+                env={**os.environ, "ESPHOME_SNAPSHOT_DIR": str(captures),
+                     "ESPHOME_PREFDIR": str(args.build_parent / "preferences")},
             )
         if ran.returncode:
             result.update(status="failed", phase="host_runtime", returncode=ran.returncode)

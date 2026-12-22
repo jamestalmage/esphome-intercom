@@ -88,6 +88,64 @@ release();host.close();
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is unavailable")
+def test_dashboard_recovers_when_ha_restarts_before_the_event_subscription():
+    script = r"""
+import assert from "node:assert/strict";
+import {monitorHost, settle} from "./tests/frontend_monitor_host.mjs";
+const host = await monitorHost();
+const {engine, connection, streams} = host;
+const live = type => streams.filter(row => row.active && row.request.type === "voip_stack/subscribe_" + type);
+const original = connection.subscribeMessage.bind(connection);
+const timers = new Set();
+globalThis.setTimeout = callback => { timers.add(callback); return callback; };
+globalThis.clearTimeout = callback => timers.delete(callback);
+const retry = async () => {
+  assert.equal(timers.size, 1, "The bus and dashboard share one retry");
+  const [callback] = timers;
+  timers.delete(callback);
+  callback();
+  await settle();
+};
+const retired = live("phone_states")[0];
+host.emit({kind:"snapshot", revision:8, phones:[{endpoint_id:"old"}]});
+connection.dispatchEvent(new Event("disconnected"));
+let loading = true, attempts = 0;
+connection.subscribeMessage = async (callback, request) => {
+  if (request.type === "voip_stack/subscribe_phone_states") attempts++;
+  if (loading) throw {code:"unknown_command", message:"Unknown command."};
+  return original(callback, request);
+};
+connection.dispatchEvent(new Event("ready"));
+await settle();
+assert.equal(engine.phoneStateSnapshot().ready, false);
+assert.equal(engine.phoneStateSnapshot().phones.size, 0);
+await retry();
+assert.equal(attempts, 2);
+// The integration fires runtime_ready while no call event listener exists.
+loading = false;
+assert.equal(live("call_events").length, 0);
+await retry();
+assert.equal(live("call_events").length, 1);
+assert.equal(live("phone_states").length, 1);
+assert.equal(engine.phoneStateSnapshot().ready, false, "Wait for the new snapshot");
+host.emit({kind:"snapshot", revision:1, phones:[{endpoint_id:"desk"}]});
+retired.callback({kind:"snapshot", revision:9, phones:[{endpoint_id:"stale"}]});
+const store = engine.phoneStateSnapshot();
+assert.equal(store.ready, true);
+assert.equal(store.error, "");
+assert.deepEqual([...store.phones.keys()], ["desk"]);
+host.emit({kind:"closed", reason:"permissions_revoked"});
+engine.configure({connection});
+assert.equal(live("phone_states").length, 0);
+assert.equal(timers.size, 0);
+host.close();
+"""
+    result = subprocess.run(["node", "--input-type=module", "-e", script],
+                            cwd=ROOT, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node is unavailable")
 def test_dashboard_uses_the_selected_account_device_for_a_managed_phone():
     script = f"""
 import assert from 'node:assert/strict';
@@ -509,6 +567,25 @@ def test_dashboard_optional_title_uses_owner_and_omits_missing_extension(dashboa
     }""")
     assert page.locator("h2").inner_text() == "Studio"
     assert page.locator(".owner-name").is_hidden()
+
+
+@pytest.mark.browser_real
+def test_dashboard_tile_keeps_saved_voicemail_without_a_zero_count(dashboard_page):
+    page = dashboard_page
+    tile = page.locator('.tile[data-key="endpoint:reception"]')
+    indicator = tile.locator(".mail-badge")
+    assert indicator.is_visible() and indicator.inner_text() == "2"
+    for revision, (new, old) in enumerate(((1, 2), (0, 3), (0, 0)), 1):
+        page.evaluate("""([revision, unread, old]) => {
+          const phone = fixture.phones.find(item => item.endpoint_id === 'reception');
+          const mailbox = {enabled: true, waiting: unread > 0, new: unread, old};
+          host.push({kind:'delta', revision, phones:[{...phone, mailbox}], removed:[]});
+        }""", [revision, new, old])
+        assert indicator.is_visible() == bool(new + old)
+        assert indicator.text_content() == (str(new) if new else "")
+        label = tile.locator(".tile-main").get_attribute("aria-label")
+        assert ("Voicemail" in label) == bool(new + old)
+        assert "Voicemail: 0" not in label
 
 
 @pytest.mark.browser_real

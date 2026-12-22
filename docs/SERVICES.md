@@ -598,13 +598,14 @@ Automation call to voicemail is a separate action.
 
 ### `voip_stack.set_account_settings`
 
-This administrator action persists preferences for the selected account. Update existing automations to use this action name.
+Use this administrator action to change a SIP account without re-entering
+its other settings. Choose the account in **Phone** or supply its
+`device_id`. If you omit the phone, Home Assistant uses the preferred or
+only compatible account.
 
-Update the configured SIP account's HA client preferences and group membership.
-The action retains its existing service name for automation compatibility.
-
-Fields:
-
+- `person` links the account to a Home Assistant person, for example
+  `person.raven`. Omit the field to keep the current assignment. Use
+  `person: ""` to clear it. A profile picture is optional.
 - `extension`: internal extension published in the central roster.
 - `ring_group`: comma-separated ring group memberships.
 - `queues`: existing queue memberships, as CSV or a list.
@@ -619,19 +620,41 @@ the admitted HA client on an established call. It never saves an account camera
 default. Without a valid active client, the action raises a validation error
 before saving any other fields. Use `set_send_video` for new camera actions.
 
-Changing these settings updates the persisted account configuration. The
-entry-owned directory and its coordinator rebuild and deliver the contact
-projection; no sensor is required for internal delivery. The phonebook sensor
-shows that projection for diagnostics. The same values are editable from the
-account editor and the card's account options. The account's DND and Auto answer
-switches remain available. These controls and this action use
-the same persisted account configuration; separate administrative Text entities
-and the conference-ringing switch are retired. For saved automations that used
-those entity IDs, see [the migration steps](BREAKING_CHANGES.md#administrative-account-settings-use-the-account-editor).
+The account editor and this action share the same settings. The directory
+updates automatically, even if the phonebook sensor is disabled. Assigning a
+person leaves [Companion phones](USER_GUIDE.md#android-incoming-calls) and call
+permissions unchanged. The DND and Auto answer switches remain available.
+If an older automation uses administrative text entities or the conference
+ringing switch, follow the [migration steps](BREAKING_CHANGES.md#administrative-account-settings-use-the-account-editor).
 
 ## Phonebook services
 
 ### `voip_stack.add_contact`
+
+To put a speaker in the directory, select **Media** as the contact type.
+Choose an existing Home Assistant player and give it a name. The extension
+is optional.
+
+```yaml
+action: voip_stack.add_contact
+data:
+  type: media
+  name: Kitchen speaker
+  media_player: media_player.kitchen_speaker
+  extension: "613"
+```
+
+A verified internal caller can now dial `613` or choose **Kitchen speaker**.
+You can also dial `media.kitchen_speaker` directly without adding a contact.
+VoIP Stack never adds players automatically or creates phone devices for them.
+
+The speaker plays the caller's voice until hangup or the announcement time
+limit. It needs to be able to open Home Assistant's signed URL and play a live
+audio stream. The call connects when a reader opens that stream. Playback may
+start a little later while the device buffers audio. The player's microphone
+is never used. Home Assistant asks players with native announcement support to
+handle music interruption and resumption. Other players return busy during
+playback or pause. Calls arriving through trunks cannot page a speaker.
 
 Ordinary SIP contacts also accept `sip_profile` (`auto` or `dahua`) and
 `dahua_audio` (`auto`, `standard`, `pcm` or `symmetric`). The same choices appear in the
@@ -649,7 +672,8 @@ Useful fields:
 - `id`: optional stable ID, defaults to name.
 - `address`: direct endpoint host/IP.
 - `sip_uri`: complete SIP URI.
-- `extension`: internal dial-plan alias.
+- `extension`: internal dial-plan alias. For a number-only external contact,
+  dial the full number or choose the contact by name.
 - `number`: external trunk number.
 - `ha_bridge`: force HA routing.
 - `transport`, `port`, `rtp_port`: direct SIP/RTP endpoint metadata.
@@ -667,6 +691,9 @@ remove the invalid contact, or replace everything with `set_contacts`.
 
 ### `voip_stack.set_contacts`
 
+For a file from **Contacts > Export**, use the panel's
+[Import tab](CONTACT_SOURCES.md#import-contacts). It previews the changes.
+
 Replace all manual contacts with a JSON roster document. This acts on both
 places that hold manual contacts: panel contacts in the contact store and the
 contact subentries, Automation contacts included. A document without a contact
@@ -674,6 +701,12 @@ removes it from either. Contacts synced from an address book are never changed.
 
 Dynamic ESP, HA and registered SIP endpoint entries are not manual contacts and
 are rebuilt from their live sources.
+
+Supply a JSON array of manual roster records or an object containing a
+single `contacts` or `entries` array. The entire service response, a Contacts
+panel file, duplicate JSON keys and a list containing a malformed record are
+rejected before replacement. An explicit empty list (`[]`) clears the manual
+contacts, including automation and media destinations.
 
 ### `voip_stack.clear_contacts`
 
@@ -685,6 +718,11 @@ and every other roster entry are kept.
 
 Return the current central JSON phonebook in the administrator-only service
 response. The roster is never broadcast on the Home Assistant event bus.
+
+For a downloadable file use [**Contacts > Export**](CONTACT_SOURCES.md#export-contacts).
+To reuse individual records with `set_contacts`, read the `roster_json` value
+and select the manual records you intend to keep. The full directory also
+contains routes that belong to SIP accounts, groups and services.
 
 - `roster_json` holds the directory rows, including manual contacts that are
   not shared. It does not include contacts synced from an address book, so
@@ -727,12 +765,14 @@ softphones, ATAs, baresip, pjsua and similar clients.
 
 ### `voip_stack.create_account`
 
-Create or replace a local SIP endpoint account.
-
-Fields:
+Create a local SIP account. To change one preference on an existing account,
+use [Configure account settings](#voip_stackset_account_settings). Creating
+an account with `replace: true` and no password generates a new password.
 
 - `username`: SIP username and roster ID.
 - `display_name`: optional friendly name.
+- `person` optionally assigns a Home Assistant person. When replacing an
+  account, omit this field to keep the assignment or pass `""` to clear it.
 - `password`: optional. If omitted, HA generates one and returns it once in the
   administrator-only action response.
 - `enabled`: default true.
@@ -750,11 +790,15 @@ Remove a local SIP endpoint account and active registration.
 
 ### `voip_stack.enable_account`
 
-Enable an account.
+Allow the account to register again. Home Assistant sends any pending
+settings to the linked ESPHome phone when it connects.
 
 ### `voip_stack.disable_account`
 
-Disable an account and clear active registration.
+Block registration and clear current registrations. The account, its
+assigned person and its linked phones stay saved. On supported ESPHome
+phones, this also stops registration on the managed `ha` line. Other PBX
+lines on that phone keep their own settings.
 
 ### `voip_stack.rotate_account_password`
 
@@ -764,7 +808,8 @@ once in the administrator-only action response.
 ### `voip_stack.list_accounts`
 
 Return configured accounts without passwords in the administrator-only action
-response. Each entry in `accounts` includes the unrestricted permission
+response. An assigned account includes its `person` entity ID. Each entry
+in `accounts` includes the unrestricted permission
 `allow_external_calls` and the saved list `external_call_allowed_numbers`.
 An empty list means no exceptions. When `allow_external_calls` is true the
 list is retained for the next time external calls are restricted.
@@ -1058,8 +1103,32 @@ digit.
 
 Wait for keypad input from the caller of an automation contact. The call is
 answered if needed. `timeout` is the time to wait for input after answering,
-in seconds (default 10, range 0.1-300). A timeout returns a result and lets the
-next HA action run; it is not a SIP failure or a ringing timeout.
+in seconds (default 10, range 0.1-300). A timeout stops any remaining prompt,
+returns a result and lets the next HA action run.
+
+Open **Optional prompt** to let callers press a key while the menu is playing.
+Select a text-to-speech provider (`tts_entity_id`) and enter a `message`,
+with optional `language` and provider `options`. For a recording, choose an
+audio file (`media`) as in **Play audio to the caller**. Choose one source
+or leave the section empty for a silent wait.
+
+For a single-key menu, collapse **Optional prompt** and open **Options**
+directly below it. Set **Maximum digits** to `1` so the first digit completes
+the choice immediately. See the [three steps in the editor](USER_GUIDE.md#build-a-keypad-menu).
+
+```yaml
+- action: voip_stack.wait_for_dtmf
+  data:
+    tts_entity_id: tts.example
+    message: "Press 1 for reception or 2 for the kitchen."
+    max_digits: 1
+    timeout: 15
+```
+
+The first key stops the prompt and counts toward the input unless it is the
+configured end key. A key pressed immediately on answer can skip the prompt.
+The total time limit includes preparation, playback and any pauses. Finishing
+the prompt leaves the remaining time available for input.
 
 By default, the caller enters a complete sequence and pauses for three seconds.
 No end key is required. `1` followed by a pause produces `"1"`; `111` followed
@@ -1084,10 +1153,11 @@ The pause restarts after each accepted digit. The total `timeout` still follows
 the saved PBX wait policy unless overridden and includes the first-digit wait;
 incoming digits never extend that deadline.
 
-The wait belongs to the current call and accepts only its caller's digits.
-Ending the call cancels the wait. Digits entered before this action starts
-are not collected. For an IVR, first speak the choices, then wait for a key,
-then use HA's Choose action to forward to the selected destination.
+The wait belongs to the current call and accepts digits from the remote party.
+Ending the call cancels playback and input. For a menu that must finish
+playing before input starts, keep **Speak to the caller** or **Play audio to
+the caller** as a separate step before **Wait for keypad input**. Keys pressed
+during an earlier step do not carry over.
 
 
 ### `voip_stack.play_media`
@@ -1143,7 +1213,7 @@ each mailbox. An available TTS entity and supported prompt language are needed
 for spoken mailbox access and navigation. Depositing a message with the recording
 tone or recorded greeting does not require TTS, and there is no global voicemail
 enable switch. Current prompt translations cover
-English, Italian, German and Portuguese, filtered against the selected engine's
+English, Italian, German, Portuguese and Arabic, filtered against the selected engine's
 supported languages.
 
 Dial `*97` or `mailbox` to access the calling phone's own mailbox without a PIN.
@@ -1280,14 +1350,16 @@ explicit reload after changing a YAML file. See
 
 ### External-call access in the account editor
 
-Open the SIP account's configuration, expand **Outgoing caller ID** and change
-**Can call external numbers**. It uses the same saved permission as
-`voip_stack.set_external_call_access`. The former **External calls** switch is
-retired; the action and its `device_id`/`allowed` payload remain available for
-automations. The restriction follows the account identity across renames and
-applies to new outgoing trunk legs. Existing, incoming and internal calls
-continue. Administrators and internal automations can change the permission;
-ordinary phone control does not grant permission to restore external access.
+On the **SIP account** device, find **Can call external numbers** under
+**Configuration**. This switch, **Outgoing caller ID** in the account editor
+and `voip_stack.set_external_call_access` all change the same permission.
+Existing automations can keep using `device_id` and `allowed`. If an older
+automation used the retired **External calls** switch, select the new switch.
+
+The rule follows the account across renames and applies to new calls, forwards
+and transfers through a trunk. It preserves any allowed number exceptions.
+Existing calls, incoming calls and internal calls continue. Only administrators
+and internal automations can change the permission.
 
 See [Account media processing](MEDIA_PROCESSING.md) for the native diagnostic
 sensor and optional ESPHome presentation.

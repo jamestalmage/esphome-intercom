@@ -27,17 +27,19 @@ from homeassistant.helpers.event import async_track_state_change_event
 from ..configuration.config import transport_config
 from ..configuration.const import CONF_REGISTRAR_ENABLED
 from ..runtime.esphome_inventory import (
-    connected, device_info, entity_role, runtime_for_entry, slugify_route_id,
+    connected, connected_address, device_info, entity_role, runtime_for_entry, slugify_route_id,
 )
 from ..configuration.device_selection import account_device_fields
+from ..entities.endpoint_device import async_ensure_endpoint_device
 from ..configuration.change_signature import entry_configuration_signature
 from .esphome_native import ProvisioningActions
+from .esphome_lines import HandsetLines
 from ..runtime.tasks import create_runtime_task
 from ...pbx.account.endpoint_registry import EndpointCollisionError
 from ..configuration.managed_phones import (CONF_ESPHOME_ENROLLMENTS, MANAGED_ACCOUNT_ID,
     ManagedNameError, ManagedPhone, REGISTER_HA_ACCOUNT, managed_device_username,
     managed_account_subentries, managed_phone_mode, managed_records,
-    normalize_mac, save_managed_account)
+    normalize_mac, save_managed_account, without_managed_hardware)
 from ...pbx.account.phone_endpoint import EndpointKind
 from ..configuration.phone_config import endpoint_from_data, sync_registry_from_entry
 from ..configuration.account_records import phone_subentry_data
@@ -72,6 +74,9 @@ class EspHomeProvisioner:
         self._state_unsubscribe = None
         self._state_entities = frozenset()
         self._delivered = {}
+        self._lines = HandsetLines(self)
+        self.line_capacity = self._lines.capacity
+        self.line_inventory = self._lines.inventory
         self._task = None
         self._closed = False
         self._removed_origins, self._removed_devices = set(), set()
@@ -83,14 +88,22 @@ class EspHomeProvisioner:
         self._identity_retry_signature = None
         self._projected_source = None
 
+    async def async_read_lines(self, *device_ids):
+        """Refresh capacity before a selection even when the last update was manual."""
+        async with self._lock:
+            ids = device_ids or (self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {}).keys() | self._lines.observed.keys())
+            if ids:
+                await asyncio.gather(*(self._lines.read(identity) for identity in ids))
+
     def _owned(self):
         return (not self._closed and runtime_data(self.hass) is self.runtime
                 and self.runtime.phone_provisioning is self)
 
     def is_removed(self, origin_entry_id, device_id):
+        receipt = self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {}).get(device_id, {})
         return (origin_entry_id in self._removed_origins or device_id in self._removed_devices
                 or device_id in self._deleted_accounts
-                or self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {}).get(device_id) == {"origin_entry_id": origin_entry_id})
+                or ("endpoint_id" not in receipt and receipt.get("origin_entry_id") == origin_entry_id))
 
     @callback
     def configure_directory_service(self, config, *, epoch=""):
@@ -326,12 +339,20 @@ class EspHomeProvisioner:
                 registrar.update_accounts(accounts)
             registrar.enabled = bool(transport_config(self.hass).get(CONF_REGISTRAR_ENABLED))
 
-    def _owned_contacts(self, phone):
-        """Identify only an unambiguous SIP flow at the verified native hardware address."""
+    def _owned_contacts(self, phone, *, legacy=False, line_id=MANAGED_ACCOUNT_ID):
+        """Match the firmware's ha Contact, even when clients share a source address."""
         registrar = sip_registrar(self.hass)
+        origin = self.hass.config_entries.async_get_entry(phone.origin_entry_id)
+        address = connected_address(origin) or phone.api_host
         candidates = tuple(contact for contact in registrar.registered_contacts(phone.username)
-                           if contact.source_host == phone.api_host) if registrar is not None and phone.api_host else ()
-        return candidates if len(candidates) == 1 else ()
+                           if contact.source_host == address) if registrar is not None and address else ()
+        from urllib.parse import unquote
+        managed = tuple(contact for contact in candidates
+                        if contact.user_agent.partition(" ")[0] == "ESPHome-VoIP-Stack"
+                        and unquote((contact.advertised_contact_uri or contact.contact_uri).partition("@")[0]) == f"sip:esphome-{line_id}")
+        if legacy and not managed and len(candidates) == 1 and not candidates[0].user_agent:
+            return candidates
+        return managed
 
     def _exclusive_account(self, phone, row):
         if row is None or not row.data.get('managed_exclusive', True) or row.data.get('ha_bindings'):
@@ -345,34 +366,72 @@ class EspHomeProvisioner:
             return False
         registrar = sip_registrar(self.hass)
         contacts = registrar.registered_contacts(phone.username) if registrar is not None else ()
-        owned = {contact.flow_key for contact in self._owned_contacts(phone)}
+        owned = {contact.flow_key for contact in self._owned_contacts(phone, legacy=True)}
         return all(contact.flow_key in owned for contact in contacts)
 
     def _unbind_hardware(self, phone, row):
         """Remove the native provision association while retaining a shared account."""
+        self.hass.config_entries.async_update_subentry(
+            self.entry, row, data=without_managed_hardware(row.data))
+        self._release_hardware(phone, legacy=True)
+
+    @callback
+    def binding_changed(self, previous, line_id=MANAGED_ACCOUNT_ID):
+        """Update hardware ownership before the asynchronous provision pass."""
+        if previous is not None:
+            self._release_hardware(previous, line_id=line_id)
+        self.schedule()
+
+    def _release_hardware(self, phone, *, legacy=False, line_id=MANAGED_ACCOUNT_ID):
         registrar = sip_registrar(self.hass)
         if registrar is not None:
-            for contact in self._owned_contacts(phone):
+            for contact in self._owned_contacts(phone, legacy=legacy, line_id=line_id):
                 registrar.remove_contact(contact.flow_key)
-        fields = {'device_id', 'origin_entry_id', 'mac', 'route_id', 'api_host', 'active',
-                  'membership_pending', 'membership_observed', 'managed_esphome', 'managed_exclusive'}
-        data = {key: value for key, value in row.data.items() if key not in fields}
-        self.hass.config_entries.async_update_subentry(self.entry, row, data=data)
+        if line_id != MANAGED_ACCOUNT_ID:
+            self._delivered.pop((phone.device_id, line_id), None)
+            return
         endpoint = self.runtime.endpoints.get(phone.endpoint_id)
         if endpoint is not None:
             account_device = endpoint.account_device_id
             entities = er.async_get(self.hass)
             kept = frozenset(identity for identity in endpoint.entity_ids
                              if (entity := entities.async_get(identity)) is None or entity.device_id != phone.device_id)
-            self.runtime.endpoints.update(phone.endpoint_id, device_id=account_device,
+            detached = self.runtime.endpoints.update(phone.endpoint_id, device_id=account_device,
                 account_device_id='', entity_ids=kept)
+            async_ensure_endpoint_device(self.hass, self.entry, detached, self.runtime.endpoints)
         self._delivered.pop(phone.device_id, None)
 
-    def _current(self, phone, actions, revision):
+    async def _reset_released_line(self, device_id, origin, mac, line_id=MANAGED_ACCOUNT_ID) -> bool:
+        """Clear the released slot on the same handset, even if it was offline."""
+        native = runtime_for_entry(origin)
+        device = dr.async_get(self.hass).async_get(device_id)
+        if (not connected(native) or device is None or device.disabled_by or origin.disabled_by
+                or device.config_entry_id != origin.entry_id
+                or not any(kind == dr.CONNECTION_NETWORK_MAC and normalize_mac(value) == mac
+                           for kind, value in device.connections)
+                or managed_phone_mode(self.hass, origin, device_id, mac) is not True):
+            return False
+        session = ProvisioningActions.capture(native)
+        reset = session.by_name().get("reset_account")
+        if reset is None or not session.current(origin):
+            return False
+        try:
+            await session.execute(reset, {"account_id": line_id})
+            if "get_sip_accounts" in session.by_name():
+                self._lines.changed(device_id, line_id, "reset_account", {})
+        except Exception as error:
+            _LOGGER.warning("ESPHome line reset incomplete for %s (%s)", device_id, type(error).__name__)
+            return False
+        return (session.current(origin) and dr.async_get(self.hass).async_get(device_id) is device
+                and managed_phone_mode(self.hass, origin, device_id, mac) is True)
+
+    def _current(self, phone, actions, revision, line_id=MANAGED_ACCOUNT_ID):
         origin = self.hass.config_entries.async_get_entry(phone.origin_entry_id)
         device = dr.async_get(self.hass).async_get(phone.device_id)
         return (self._owned() and revision == self._revision
-                and not self.is_removed(phone.origin_entry_id, phone.device_id)
+                and (not self.is_removed(phone.origin_entry_id, phone.device_id)
+                     if line_id == MANAGED_ACCOUNT_ID else
+                     (phone.origin_entry_id not in self._removed_origins and phone.device_id not in self._removed_devices))
                 and origin is not None and actions.current(origin)
                 and device is not None and origin.entry_id == device.config_entry_id
                 and managed_phone_mode(self.hass, origin, phone.device_id, phone.mac) is True)
@@ -392,7 +451,7 @@ class EspHomeProvisioner:
                                      or previous.origin_entry_id != origin.entry_id):
             raise ValueError("Managed physical ownership changed")
         name = (previous.display_name if previous else managed_device_username(native)).strip()
-        endpoint_id = previous.username if previous else managed_device_username(native)
+        endpoint_id = previous.endpoint_id if previous else managed_device_username(native)
         if previous is None:
             username = self._new_username(native)
         else:
@@ -425,8 +484,9 @@ class EspHomeProvisioner:
         )
         endpoint = registry.get(phone.endpoint_id)
         if (endpoint is not None and endpoint.kind is EndpointKind.SIP_ACCOUNT
-                and endpoint.device_id == phone.device_id and endpoint.account_device_id != device.id):
-            registry.update(phone.endpoint_id, account_device_id=device.id)
+                and endpoint.device_id in ("", device.id, phone.device_id)
+                and (endpoint.device_id != phone.device_id or endpoint.account_device_id != device.id)):
+            registry.update(phone.endpoint_id, device_id=phone.device_id, account_device_id=device.id)
 
     async def async_sync(self):
         async with self._lock:
@@ -443,8 +503,13 @@ class EspHomeProvisioner:
             pending_legacy = set(self.entry.data.get('managed_esphome_phones', {}))
             pending_legacy.update(device.id for _origin, device, _old in legacy_esphome_references(self.hass, self.entry))
             devices = dr.async_get(self.hass)
-            for device_id in rows.keys() - self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {}).keys():
-                if phone := records.get(device_id):
+            # A newly created SIP account may claim a formerly released line.
+            # Only committed subentries can re-enable automatic delivery.
+            for device_id, phone in records.items():
+                receipt = self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {}).get(device_id)
+                if receipt is None or ("endpoint_id" not in receipt
+                        and receipt.get("origin_entry_id") == phone.origin_entry_id
+                        and receipt.get("release_mac", phone.mac) == phone.mac):
                     save_managed_account(self.hass, self.entry, phone, row=rows[device_id])
             saved_receipts = self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {})
             receipts = dict(saved_receipts)
@@ -464,23 +529,35 @@ class EspHomeProvisioner:
                         changed = True
                         continue
                     if endpoint_id := receipt.get("endpoint_id"):
-                        self.runtime.endpoints.subentry_ids.pop(endpoint_id, None)
                         endpoint = self.runtime.endpoints.get(endpoint_id)
                         username = getattr(phone or endpoint, "username", "")
-                        await self._purge_endpoint(endpoint_id, username)
+                        await self._drain_endpoint(endpoint_id, username)
                         if not self._owned() or revision != self._revision:
                             return
-                        async_sync_esphome_account_name_issue(self.hass, device_id)
-                        self._delivered.pop(device_id, None)
-                        changed = True
+                    # Mailbox cleanup can update the account and restart this
+                    # pass. Drop its persisted and runtime identities together
+                    # so a retry cannot re-create the retiring phone's entities.
                     if owner_gone:
                         receipts.pop(device_id)
                         if row := rows.get(device_id):
                             self.hass.config_entries.async_remove_subentry(self.entry, row.subentry_id)
                         records.pop(device_id, None)
-                    else:
-                        # The native account was deleted. Block only this ESPHome ownership.
-                        receipts[device_id] = {"origin_entry_id": origin_id}
+                    if endpoint_id:
+                        self._forget_endpoint(endpoint_id)
+                        async_sync_esphome_account_name_issue(self.hass, device_id)
+                        self._delivered.pop(device_id, None)
+                        changed = True
+                    if not owner_gone:
+                        # Only a deleted account or an explicit detach may clear
+                        # credentials. An old suppression record alone never can.
+                        released = dict(receipt)
+                        released.pop("select_ha", None)
+                        if released.pop("endpoint_id", None):
+                            macs = [normalize_mac(value) for kind, value in device.connections
+                                    if kind == dr.CONNECTION_NETWORK_MAC]
+                            if len(macs) == 1:
+                                released.setdefault("release_mac", macs[0])
+                        receipts[device_id] = released
                 elif phone is not None:
                     self._sync_account_device(phone, rows[device_id])
                     mode = managed_phone_mode(self.hass, origin, device_id, phone.mac)
@@ -492,6 +569,25 @@ class EspHomeProvisioner:
                         save_managed_account(self.hass, self.entry, records[device_id], row=rows[device_id])
                         self._delivered.pop(device_id, None)
                         changed = True
+                # The previous account may have been detached while offline
+                # and a new one assigned before this device reconnected.
+                pending = receipts.get(device_id)
+                if pending and (mac := pending.get("release_mac")):
+                    if "endpoint_id" in pending and (phone is None or phone.mac != mac
+                            or phone.origin_entry_id != origin_id or phone.endpoint_id != pending["endpoint_id"]):
+                        continue
+                    if not self._owned() or revision != self._revision:
+                        return
+                    cleared = await self._reset_released_line(device_id, origin, mac)
+                    if not self._owned() or revision != self._revision:
+                        return
+                    if cleared:
+                        if pending.get("reenroll"):
+                            receipts.pop(device_id)
+                        else:
+                            confirmed = dict(pending)
+                            confirmed.pop("release_mac")
+                            receipts[device_id] = confirmed
             if receipts != saved_receipts:
                 self.hass.config_entries.async_update_entry(self.entry,
                     data={**self.entry.data, CONF_ESPHOME_ENROLLMENTS: receipts})
@@ -499,9 +595,10 @@ class EspHomeProvisioner:
             for device_id in self._removed_devices:
                 endpoint = self.runtime.endpoints.by_device_id(device_id)
                 if endpoint is not None and endpoint.kind is EndpointKind.ESPHOME and endpoint.device_id == device_id:
-                    await self._purge_endpoint(endpoint.endpoint_id, endpoint.username)
+                    await self._drain_endpoint(endpoint.endpoint_id, endpoint.username)
                     if not self._owned() or revision != self._revision:
                         return
+                    self._forget_endpoint(endpoint.endpoint_id)
                     changed = True
             from ..configuration.store import sip_account_dicts
             logins = {str(account.get("username") or account.get("id") or "").casefold()
@@ -517,7 +614,7 @@ class EspHomeProvisioner:
                 if not connected(native):
                     continue
                 for device in dr.async_entries_for_config_entry(devices, origin.entry_id):
-                    if self.is_removed(origin.entry_id, device.id):
+                    if self.is_removed(origin.entry_id, device.id) or receipts.get(device.id, {}).get("release_mac"):
                         continue
                     if device.id in pending_legacy and device.id not in rows:
                         continue
@@ -529,6 +626,9 @@ class EspHomeProvisioner:
                     modes = {managed_phone_mode(self.hass, origin, device.id, mac)
                              for kind, mac in device.connections if kind == dr.CONNECTION_NETWORK_MAC}
                     if True not in modes:
+                        if (False in modes and device.id not in receipts and
+                                "get_sip_accounts" in ProvisioningActions.capture(native).by_name()):
+                            self._lines.observed[device.id] = origin.entry_id
                         if False in modes:
                             async_sync_esphome_account_name_issue(self.hass, device.id)
                         continue
@@ -594,6 +694,9 @@ class EspHomeProvisioner:
                     _LOGGER.warning("Phone provisioning incomplete for %s (%s)", phone.device_id, type(error).__name__)
             if not self._owned() or revision != self._revision:
                 return
+            await self._lines.sync(revision)
+            if not self._owned() or revision != self._revision:
+                return
             if self._removed_devices:
                 # HA restores the device ID when the same ESP is added again.
                 # Keep it fenced until the old account, endpoint and memberships
@@ -614,33 +717,61 @@ class EspHomeProvisioner:
             for phone in records.values():
                 origin = self.hass.config_entries.async_get_entry(phone.origin_entry_id)
                 native = runtime_for_entry(origin)
-                if phone.active and native is not None:
+                if phone.active and native is not None and not receipts.get(phone.device_id, {}).get("release_mac"):
                     await self._deliver_directory_refresh(phone, native)
 
-    async def _deliver(self, phone, native):
-        """Return whether the captured API owner still owns this sync operation."""
-        revision, session = self._revision, ProvisioningActions.capture(native)
-        if not self._current(phone, session, revision):
-            return False
-        cfg = transport_config(self.hass)
-        host = cfg.get("advertise_host") or await network.async_get_source_ip(self.hass, target_ip=phone.api_host)
-        if not self._current(phone, session, revision):
-            return False
-        register = REGISTER_HA_ACCOUNT
+    def _active_line_actions(self, phone, host, port, receipt, line_id):
+        account = ("set_account", dict(account_id=line_id, registrar=host, port=port,
+            domain=host, username=phone.username, password=phone.password, auth_username=phone.username,
+            proxy="", proxy_port=5060, transport="auto", expires=3600, persist=True))
+        if line_id != MANAGED_ACCOUNT_ID:
+            return [account, ("register_account", {"account_id": line_id})]
         actions = [("set_ha_display_name", {"name": phone.display_name.encode()[:64].decode('utf-8', 'ignore')}),
-            ("set_account", dict(account_id=MANAGED_ACCOUNT_ID, registrar=host, port=int(cfg["sip_port"]),
-                domain=host, username=phone.username, password=phone.password, auth_username=phone.username,
-                proxy="", proxy_port=5060, transport="auto", expires=3600, persist=True)),
-            (register, {})]
+                   account, (REGISTER_HA_ACCOUNT, {})]
         directory_data = self._directory_data(host)
         if directory_data is not None:
             actions.append(("configure_directory", directory_data))
-        previous_scope, delivered = self._delivered.get(phone.device_id, (None, {}))
+        # reset_account leaves direct dialing selected. The phone can select
+        # ha again only after its own REGISTER has completed. Directory refresh
+        # already schedules this sync when the handset answers OPTIONS.
+        if (receipt.get("select_ha") and receipt.get("endpoint_id") == phone.endpoint_id
+                and any(contact.capabilities_fresh for contact in self._owned_contacts(phone))):
+            actions.append(("select_line", {"line": MANAGED_ACCOUNT_ID}))
+        return actions
+
+    async def _deliver(self, phone, native, *, line_id=MANAGED_ACCOUNT_ID):
+        """Return whether the captured API owner still owns this sync operation."""
+        revision, session = self._revision, ProvisioningActions.capture(native)
+        if not self._current(phone, session, revision, line_id):
+            return False
+        key = phone.device_id if line_id == MANAGED_ACCOUNT_ID else (phone.device_id, line_id)
+        register = REGISTER_HA_ACCOUNT if line_id == MANAGED_ACCOUNT_ID else "register_account"
+        previous_scope, delivered = self._delivered.get(key, (None, {}))
         if not session.same_owner(previous_scope):
             delivered = {}
+        receipts = self.entry.data.get(CONF_ESPHOME_ENROLLMENTS, {})
+        receipt = receipts.get(phone.device_id, {})
+        if phone.active:
+            cfg = transport_config(self.hass)
+            host = cfg.get("advertise_host") or await network.async_get_source_ip(self.hass, target_ip=phone.api_host)
+            if not self._current(phone, session, revision, line_id):
+                return False
+            if line_id != MANAGED_ACCOUNT_ID and not self._lines.applying(phone.device_id, line_id):
+                observed = next((row for row in self.line_inventory.get(phone.device_id) or ()
+                                 if row["id"] == line_id), None)
+                if (observed is None or observed["username"] != phone.username
+                        or observed["registrar"] != host):
+                    delivered.pop("set_account", None)
+            actions = self._active_line_actions(phone, host, int(cfg["sip_port"]), receipt, line_id)
+            delivered.pop("unregister_account", None)
+        else:
+            # A disabled account stays assigned. Suspend only its managed line,
+            # and always register afresh when enabled, even on older firmware.
+            delivered.pop(register, None)
+            actions = [("unregister_account", {"account_id": line_id})]
         by_name = session.by_name()
         for action, data in actions:
-            if not self._current(phone, session, revision):
+            if not self._current(phone, session, revision, line_id):
                 return False
             if action not in by_name:
                 continue
@@ -650,10 +781,18 @@ class EspHomeProvisioner:
             if action == "set_account":
                 delivered.pop(register, None)
             await session.execute(by_name[action], data)
-            if not self._current(phone, session, revision):
+            if "get_sip_accounts" in by_name and action in ("set_account", "unregister_account", "select_line"):
+                self._lines.changed(phone.device_id, line_id, action, data)
+            if not self._current(phone, session, revision, line_id):
                 return False
             delivered[action] = signature
-            self._delivered[phone.device_id] = (session, delivered)
+            self._delivered[key] = (session, delivered)
+            if action == "select_line":
+                # Do not override a later manual line choice on reconnect.
+                confirmed = dict(receipt)
+                confirmed.pop("select_ha")
+                self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data,
+                    CONF_ESPHOME_ENROLLMENTS: {**receipts, phone.device_id: confirmed}})
         return True
 
     def _directory_data(self, host):
@@ -708,7 +847,7 @@ class EspHomeProvisioner:
                     delivered["refresh_ldap_directory"] = signature
                     self._delivered[phone.device_id] = (session, delivered)
 
-    async def _purge_endpoint(self, endpoint_id, username):
+    async def _drain_endpoint(self, endpoint_id, username):
         from ..sip.endpoint_termination import EndpointTerminationHandler
         from ..media.mailbox import async_remove_mailbox
 
@@ -739,13 +878,18 @@ class EspHomeProvisioner:
             if archive is not None:
                 for message in tuple(archive.list(endpoint_id, kind="recording")):
                     await archive.delete(message["id"], endpoint_id)
-        if self._owned() and self.runtime.endpoints.get(endpoint_id) is not None:
+
+    @callback
+    def _forget_endpoint(self, endpoint_id):
+        self.runtime.endpoints.subentry_ids.pop(endpoint_id, None)
+        if self.runtime.endpoints.get(endpoint_id) is not None:
             self.runtime.endpoints.remove(endpoint_id)
-        if self._owned() and self.runtime.directory is not None:
+        if self.runtime.directory is not None:
             self.runtime.directory.remove(endpoint_id)
 
     async def async_close(self):
         self._closed = True
+        self._lines.close()
         self._revision += 1
         if self._state_unsubscribe is not None:
             self._state_unsubscribe()

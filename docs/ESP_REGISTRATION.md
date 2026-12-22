@@ -1,28 +1,170 @@
 # Registered ESP telephone accounts
 
-Firmware can compile optional SIP registration alongside the direct HA path.
-Each account belongs to the existing SIP worker. There is no additional media
-engine, and registering a line does not disable Assist or the direct HA route.
-Manual SIP registration is independent of HA provisioning. Compatible managed
-firmware can also receive a named HA account while retaining additional PBX
-accounts. Endpoint, codec and network compatibility still apply to each line.
+[Adding your first ESPHome phone?](USER_GUIDE.md#add-an-esphome-phone)
+The illustrated guide shows the automatic SIP account, how to move the
+phone and how to keep two extensions on it.
 
-After enrollment, **Settings > Devices & services > VoIP Stack** lists a
-**SIP account** device for the ESP. Its page shows registration and call state.
-The device with the same name under **ESPHome** is the hardware and keeps
-its microphone, volume controls and sensors. Both refer to the same phone.
+In **Settings > Devices & services**, open **VoIP Stack** for the account's
+extension, groups and call rules. Open **ESPHome** for the handset's
+volume, microphone and individual line sensors.
 
 ## Managed HA account or manual PBX account
 
-This guide describes optional ESP registration support.
-Stable firmware without that support continues to use its direct SIP path.
+The managed profiles set `ha_integration.auto_register: true`. Adding the
+device through ESPHome creates its first SIP account in VoIP Stack.
+Home Assistant sends the login over the existing ESPHome connection. The
+first line is called `ha`. Additional managed lines use `ha:2` through
+`ha:4`. These names identify lines on the handset. You dial the account
+name or extension.
 
-Maintained managed profiles enable `ha_integration.auto_register: true` through
-their device package. Add the device to HA through the normal ESPHome integration;
-VoIP Stack provisions its named `ha` account through that existing private API.
-The account slot is not a provider trunk. When `directory`, `blf` or `mwi` are
-selected, contacts, live phone state and message counts use their respective
-LDAP/SIP services. They do not come from a new media engine or public sensor.
+You can also configure a [manual PBX account](#configuring-a-manual-account).
+All lines share the same SIP worker, microphone and speaker. Features such
+as the directory, presence and voicemail indicators use LDAP, BLF and MWI
+when included in the firmware.
+
+### Choose a SIP account
+
+The ESP is a **physical phone**. The SIP account determines the name,
+extension and voicemail people reach. The automatically created account
+is one choice. You can use any compatible account on the same handset.
+
+1. To **move** the ESP, [unlink it from its current account](USER_GUIDE.md#move-an-esphome-phone-to-another-sip-account)
+   first. To **keep both lines**, leave it linked.
+2. In **Settings > Devices & services > VoIP Stack**, select the gear beside
+   an existing SIP account or **+ SIP account** to create a line with a new name.
+3. In the account editor, choose **Physical phones > Add**, select the ESP,
+   choose **Add**, then **Submit**. Repeat for each additional account.
+4. On the ESPHome device page, check that each line shows **Registered**.
+   Call each extension from another phone. On displays, **Options > SIP accounts**
+   lets you set the default outgoing line.
+
+The handset handles one conversation at a time. Removing one line preserves the others.
+An offline handset receives the change when it reconnects. Disabling a SIP
+account affects every client sharing it.
+
+Each SIP account accepts one managed ESP alongside its other clients. ESPHome
+chooses the transport. The firmware has room for **two accounts by default**,
+including [manual accounts](#configuring-a-manual-account). To add a third
+or fourth line, raise the limit and rebuild the firmware once.
+
+```yaml
+voip_stack:
+  registration:
+    max_accounts: 4
+```
+
+If the phone is missing from the picker, check that it is connected and has
+an unused line. Update both the integration and the phone firmware for automatic
+multiline setup. Older phones can keep their existing assignment. Firmware
+that supports reassignment also lets you move the original line.
+
+### Check each line on the screen
+
+Open **Options > SIP accounts**. Each configured line shows its SIP username,
+local line ID and connection state. A disconnected line stays visible.
+Unused slots have no rows. Tap **Set as default** on a connected line to use
+it for outgoing calls. The blue row marked **Outgoing default** keeps your
+choice after a restart. With just one line already selected, you see only
+its name and status.
+
+<img src="images/esp-sip-accounts.png" width="300" alt="Kitchen and Office are both connected. Office is the blue outgoing default.">
+
+Changing the default leaves the current conversation alone. An explicit
+line for one call takes precedence. If the selected line disconnects,
+choose another connected line to dial from. After a failed renewal a
+registration can stay connected until its lease expires.
+
+On a phone with or without a screen, open **Settings > Devices & services >
+ESPHome** and select the handset. VoIP Stack adds one registration sensor per
+configured line to that device. Its attributes show the line ID, SIP username,
+registrar and whether the line is selected for outgoing calls. A manual line
+on a different PBX appears here too. Allow up to 30 seconds for a change made
+outside Home Assistant. An unreachable handset makes its sensors unavailable.
+
+<img src="images/esp-line-sensors.png" width="386" alt="The Kitchen ESP device page shows registered lines for Kitchen and Office.">
+
+### Show a caller photo on an ESP screen
+
+When the phone rings, the caller's picture appears behind the name and
+controls. Answer and the picture stays in place while the controls change.
+The screen reuses the same decoded image on the first frame of the call.
+You can answer while the picture loads. Video takes priority.
+If no picture is available, the usual background color stays in place.
+
+For example, to see Raven when she calls the kitchen, open **Raven's SIP
+account** in VoIP Stack and choose Raven under **Assigned person**. On the
+kitchen phone, enable **Receive caller images**. Assigning Raven to the
+kitchen phone instead would show her picture when the kitchen calls out.
+
+On the receiving phone, choose which images to include in the firmware.
+Edit the existing `firmware_features` list, keep `voip`, `display` and
+your other features, then rebuild and install the firmware. These examples
+show the minimum features for an LVGL call screen.
+
+| What the screen can show | `firmware_features` |
+| --- | --- |
+| The caller's linked Home Assistant person picture | `[voip, display, caller_images]` |
+| Photos from LDAP contacts only | `[voip, display, directory, contact_photos]` |
+| Both sources | `[voip, display, caller_images, directory, contact_photos]` |
+| Solid call colors, with the directory still available | `[voip, display, directory]` |
+
+With `caller_images`, choose an **Assigned person** with a local picture
+on the calling SIP account. The receiving phone advertises support for caller images when
+it registers. VoIP Stack adds a
+[Call-Info icon](https://www.rfc-editor.org/rfc/rfc3261.html#section-20.9)
+to the incoming call for that screen. When the packet would exceed 1,300 bytes,
+VoIP Stack first uses compact SIP headers and equivalent SDP defaults. This
+keeps the offered codecs and video formats. If the UDP request still exceeds
+that limit, the call proceeds without the picture.
+
+<img src="images/esp-caller-portrait.jpg" width="300" alt="An incoming call from Raven on a Waveshare S3 round display">
+
+With `directory` and `contact_photos`, the phone looks for one matching
+[LDAP contact](LDAP_PHONES.md#contact-photos) on the account handling the
+call. An ambiguous match leaves the background color in place. If both
+sources are enabled, a picture supplied with the SIP call takes priority.
+
+When either source is included, **Receive caller images** starts on.
+Change it in **Options > VoIP** on the screen or under **Configuration**
+on the ESPHome device in Home Assistant. Both controls use the same
+setting. Turning it off cancels the
+download and removes the picture immediately. The phone remembers the
+setting after a restart.
+
+To omit the image downloader and its switch entirely, remove both
+`caller_images` and `contact_photos` before rebuilding. You can keep
+`directory` for names and numbers. Without `directory`, `contact_photos`
+has no effect.
+
+Phones without a display omit the feature even with a shared feature list.
+On the experimental Waveshare S3 Box V1 VoIP-only profile, swipe left
+while idle to open VoIP options and right to return. Incoming calls
+bring back the call page. The two experimental ESP32-S3-BOX-3 FULL
+profiles (AEC and AFE) configure the display hardware without LVGL call
+pages, so they omit both caller images and the switch.
+
+By default the phone accepts links to `http://` on the account's SIP registrar
+host, port `8123`. If the phone receives HTTPS links or uses another host
+or port, set the exact trusted origin in the existing `substitutions` block.
+For example, if the directory serves photos from `https://pbx.example.org:8443`,
+use the following setting.
+
+```yaml
+substitutions:
+  contact_photo_origin: "https://pbx.example.org:8443"
+```
+
+The origin restricts which links the phone can open. It does not rewrite
+them. Omit the path, login and token. For a SIP caller image, the phone
+also checks that the link points to a single VoIP Stack photo. LDAP links
+can use another path on the trusted server. HTTPS requires a trusted server
+certificate. The phone follows no redirects and sends no account credentials.
+Treat the full photo link as private.
+
+For another PBX, use its configured LDAP account ID and set
+`managed_by_ha: false` on that directory. Supply the SIP address and a
+separate `labeledURI` value ending in a space and `photo`. Serve a 256 × 256
+baseline JPEG of at most 96 KiB directly at that URL.
 
 ### Updating an existing ESPHome phone
 
@@ -47,11 +189,10 @@ another suffix. For example, an effective friendly name `Piano Terra a1b2c3`
 is the same SIP login on the ESP and in Home Assistant.
 The username may occupy up to 64 UTF-8 bytes. Leading or trailing whitespace
 and control characters require a configuration change before enrollment.
-Renaming the device in Home Assistant updates its display label. An
-automatically named managed account follows an effective ESPHome name change
-when the phone is idle, preserving its password and HA device identity. A
-username explicitly edited in the account settings remains the chosen login;
-a reload or hardware rename does not replace that user choice.
+The initial name is used when the account is created. Renaming the device
+later leaves its existing SIP username in place. To change the login, edit
+**SIP username** on the account itself. Save that change separately from
+an ESP assignment and update any other phones using the same login.
 
 If another phone or route already uses the selected name, Home Assistant
 Repairs identifies the conflict. Choose a unique name in ESPHome and install

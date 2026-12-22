@@ -1,5 +1,101 @@
 # Changelog
 
+## 2026.12.2
+
+### ☎️ Your ESP is a SIP phone
+
+Adding an ESPHome phone with a standard VoIP profile automatically creates
+its first SIP account. To use a different account, open the account's gear
+under **Settings > Devices & services > VoIP Stack**. To create one with a
+different name, choose **+ SIP account**. Under **Physical phones**, add the
+ESP and select **Submit**.
+
+<img src="docs/images/esp-phone-picker.png" width="386" alt="Select the ESP under Physical phones on a SIP account.">
+
+Keep the first line to receive calls on both accounts. To move the phone,
+unlink it from its old account. Deleting the account also deletes its voicemail
+and recordings and disconnects every other phone using it.
+
+On the handset, **Options > SIP accounts** lets you choose the outgoing line.
+The ESPHome device page shows registration for each line. Update both the
+integration and firmware for managed lines. Standard profiles support two
+accounts, including manual ones. See the [illustrated setup](docs/USER_GUIDE.md#add-an-esphome-phone)
+and [how to configure up to four lines](docs/ESP_REGISTRATION.md#choose-a-sip-account).
+
+### 📒 Contacts and the phone cards
+
+- The [Contacts panel](docs/CONTACT_SOURCES.md) shows internal destinations
+  alongside address book contacts. Export the filtered list, check conflicts
+  before importing and restore missing media or automation destinations.
+- The Phonebook card keeps the selected sensor, title and reading position
+  across updates. Long numbers fit narrow cards.
+- The Dashboard distinguishes destinations with the same name and keeps
+  controls available when the selected account or language changes.
+  If a different call arrives between pressing and releasing **Answer**,
+  the new caller keeps ringing until you choose to answer.
+
+### More changes
+
+- Speak through Google Nest and other compatible Home Assistant media players
+  from an internal phone or the VoIP Stack card. Live announcements stream
+  as mono MP3 at 48 kHz and 128 kbit/s. See [speaker setup](docs/USER_GUIDE.md#make-a-live-announcement-on-a-speaker).
+- A keypad menu can now read the question while it listens. The first key
+  interrupts the prompt and counts toward the answer in
+  [Wait for keypad input](docs/SERVICES.md#voip_stackwait_for_dtmf).
+  See the [single-key menu in the editor](docs/USER_GUIDE.md#build-a-keypad-menu).
+- Each SIP account has a **Can call external numbers** switch for automations.
+  Existing number exceptions still apply.
+- The [wired P4 example](yamls/voip-only/esphome-native/generic-p4-ethernet-voip.yaml)
+  uses ESPHome's I2S microphone and speaker. The wiring follows the Waveshare
+  ESP32-P4-ETH. The board still needs a physical test.
+
+- Contacts can have a photo. Choose and crop it in **Contacts**, or bring it
+  along from a vCard import or a CardDAV address book. Phones find a link to
+  the photo in the LDAP directory, and contact categories are published as
+  `businessCategory`. See [contact photos](docs/CONTACT_SOURCES.md#contact-photos).
+- Link a Home Assistant person to a SIP account. Our LVGL phone profiles
+  include `caller_images` in `firmware_features` so their portrait can fill the
+  ringing and call screens. **Receive caller images** starts on. Answering
+  keeps the portrait in place from the first frame, without the green flash.
+  Video takes priority.
+  For other address book pictures, add `contact_photos` to
+  [the phone's feature list](docs/ESP_REGISTRATION.md#show-a-caller-photo-on-an-esp-screen).
+  You can also associate a person with a contact or use a local photo folder.
+
+- Show short Assist replies on round displays even when the text arrives
+  before the response screen opens.
+- Clarify how to call another extension across networks and why the calling
+  tab cannot also answer the call.
+- On ESP32-S3, the video renderer uses `esp_new_jpeg` by default
+  and falls back to `esp_jpeg` when needed. Display geometry stays unchanged.
+- Audio Stack preserves the hardware volume curve on startup when
+  `master_volume_min_db` is omitted. Maximum volume is unchanged.
+
+### Fixes and credits
+
+- If the phone starts before Wi-Fi has an address, it checks again every
+  second for a local IP. Previously the first SIP registration could wait
+  another 30 seconds. The retry rules for PBX errors stay the same.
+- A speaker that starts playing music just as you dial keeps playing unless
+  it supports native announcements.
+- Disabling a SIP account pauses its managed ESPHome line. If you change
+  the password while it is disabled, the ESP gets the new settings when
+  you enable it.
+- Removing a managed ESP no longer creates duplicate Home Assistant entities
+  when the phone disconnects during voicemail cleanup.
+- If you have two account editors open, saving an ESP assignment preserves
+  newer desk phone settings. Reopen the editor if the selected device has changed.
+- When you rename a person in Home Assistant, linked contacts follow the
+  new entity ID. Removing the person clears the link so a new person
+  cannot inherit it.
+- [@carlmegens](https://github.com/carlmegens) contributed [photos and categories](https://github.com/n-IA-hane/esphome-intercom/pull/202)
+  and the [ESPHome LDAP support](https://github.com/n-IA-hane/esphome-voip-stack/pull/7).
+- [@oraad](https://github.com/oraad) contributed [Arabic translations](https://github.com/n-IA-hane/esphome-intercom/pull/199)
+  and [the correct default trunk label](https://github.com/n-IA-hane/esphome-intercom/pull/200).
+- Fixed [@apaneiro's report about accented names on round displays](https://github.com/n-IA-hane/esphome-intercom/issues/201).
+- The headless Waveshare S3 Audio board now uses the ESP-IDF default for TLS
+  buffers after [@dverbena's TTS report](https://github.com/n-IA-hane/esphome-intercom/issues/194).
+
 ## 2026.12.1
 
 - Set a speech-to-text provider and language once in **Reconfigure > Voicemail

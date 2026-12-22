@@ -61,7 +61,7 @@ class PhonebookCoordinator(PhonebookRuntimePort):
         """Attach to HA once and build the initial view before platforms start."""
         if self.closed or self._unsub_registry is not None:
             return
-        self._unsub_registry = self.hass.bus.async_listen("entity_registry_updated", self._registry_changed)
+        self._unsub_registry = self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed)
         try:
             self._refresh_camera_entities(initial=True)
             await self.async_refresh()
@@ -75,6 +75,22 @@ class PhonebookCoordinator(PhonebookRuntimePort):
             return
         entity_id = event.data.get("entity_id") or ""
         entity = er.async_get(self.hass).async_get(entity_id)
+        if entity_id.startswith("person."):
+            from ..configuration.account_records import update_person_references
+            from ..configuration.entry import config_entry
+
+            old_id = event.data.get("old_entity_id") or ""
+            if entry := config_entry(self.hass):
+                if event.data.get("action") == "update" and old_id.startswith("person.") and entity:
+                    previous, replacement = old_id, entity_id
+                elif event.data.get("action") == "remove" and entity is None:
+                    previous, replacement = entity_id, None
+                else:
+                    return
+                update_person_references(self.hass, entry, previous, replacement)
+                if self.runtime.contacts is not None:
+                    self.runtime.contacts.update_person_references(previous, replacement)
+            return
         if (_is_camera_projection_entity(entity) or entity_id in self._tracked_entities
                 or event.data.get("old_entity_id") in self._tracked_entities):
             self._refresh_camera_entities()

@@ -962,7 +962,7 @@ async def test_browser_dials_same_mailbox_destination_as_sip_phone(trunks, tmp_p
 
 
 @pytest.mark.parametrize("conflict", [None, "*97", "mailbox.other", "*60101"])
-@pytest.mark.parametrize("provider_default", ["en", "ar_JO"])
+@pytest.mark.parametrize("provider_default", ["en", "ja_JP"])
 async def test_global_voicemail_configuration_requires_tts_and_language(mailbox_lab, custom_integrations, monkeypatch, conflict, provider_default):
     from types import SimpleNamespace
     from custom_components.voip_stack.ha.configuration import voicemail_config as config_module
@@ -988,7 +988,7 @@ async def test_global_voicemail_configuration_requires_tts_and_language(mailbox_
     form = await lab.hass.config_entries.flow.async_configure(form["flow_id"], {"tts_entity_id": "tts.missing"})
     assert form["errors"] == {"tts_entity_id": "voicemail_tts_unavailable"}
     monkeypatch.setattr(config_module, "voice_engine", lambda _hass, identity:
-                        SimpleNamespace(available=True, supported_languages=["ar_JO", "en", "it"], default_language=provider_default)
+                        SimpleNamespace(available=True, supported_languages=["ja_JP", "en", "it"], default_language=provider_default)
                         if identity == "tts.test" else None)
     form = await lab.hass.config_entries.flow.async_configure(form["flow_id"], {"tts_entity_id": "tts.test"})
     assert form["step_id"] == "voicemail_language"
@@ -1011,6 +1011,7 @@ async def test_global_voicemail_configuration_requires_tts_and_language(mailbox_
 @pytest.mark.parametrize("language,expected", [
     ("it", "nove, nove, zero, uno"), ("en", "nine, nine, zero, one"),
     ("de", "neun, neun, null, eins"), ("pt-BR", "nove, nove, zero, um"),
+    ("ar", "تسعة, تسعة, صفر, واحد"),
 ])
 def test_voicemail_speaks_phone_digits_without_changing_named_callers(language, expected):
     from custom_components.voip_stack.ha.media.voicemail_prompts import phrase
@@ -1027,6 +1028,16 @@ def test_voicemail_preserves_leading_zeroes_and_phone_number_prefixes():
     assert spoken_caller("it", "00101") == "zero, zero, uno, zero, uno"
     assert spoken_caller("en", "+39 (055) 10-20") == "plus, three, nine, zero, five, five, one, zero, two, zero"
     assert spoken_caller("it", "") == "numero sconosciuto"
+
+
+def test_voicemail_arabic_message_count_uses_dual_and_singular_noun_forms():
+    from custom_components.voip_stack.ha.media.voicemail_prompts import phrase
+
+    assert phrase("ar-LB", "count", count=1) == "لديك رسالة واحدة."
+    assert phrase("ar", "count", count=2) == "لديك رسالتان."
+    assert phrase("ar", "count", count=3) == "لديك ثلاث رسائل."
+    assert phrase("ar", "count", count=10) == "لديك عشر رسائل."
+    assert phrase("ar", "count", count=11) == "لديك 11 رسالة."
 
 
 async def test_voicemail_voice_selection_uses_ha_catalog_and_persists(mailbox_lab, custom_integrations, monkeypatch):
@@ -1051,6 +1062,74 @@ async def test_voicemail_voice_selection_uses_ha_catalog_and_persists(mailbox_la
     assert result["type"] == "abort"
     assert entry.data["voicemail"] == {
         "tts_entity_id": "tts.test", "language": "it", "voice": "raffa_reference"}
+
+
+@pytest.mark.parametrize("played", [True, False])
+async def test_last_voicemail_publishes_read_counts_after_playback(mailbox_lab, monkeypatch, played):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from custom_components.voip_stack.apps.voicemail.menu import MenuSettings, VoicemailMenu
+    from custom_components.voip_stack.core.audio_format import AudioFormat
+    from custom_components.voip_stack.ha.composition.mailbox import async_setup_mailboxes
+    from custom_components.voip_stack.ha.configuration.const import ACCOUNT_STATE_EVENT, EVENT_VOICEMAIL_CHANGED
+    from custom_components.voip_stack.ha.presentation.mailbox_state import mailbox_state
+    from custom_components.voip_stack.ha.services.mailbox_services import MailboxServices
+    from tests.support.reference_applications import application_fixture
+
+    hass = mailbox_lab.hass
+    archive = await get_archive(hass)
+    writer = await archive.begin("kitchen", caller="Door")
+    for _ in range(3):
+        assert writer.offer(b"\x01\x00" * 320, AudioFormat(16000, frame_ms=20))
+    message = await writer.finish()
+    await async_setup_mailboxes(hass, config_entry(hass))
+    await hass.async_block_till_done()
+    changes, snapshots = [], []
+
+    @callback
+    def changed(event):
+        if event.data.get("endpoint_id") == "kitchen":
+            changes.append(archive.counts("kitchen"))
+
+    @callback
+    def account(event):
+        if event.data.get("endpoint_id") == "kitchen":
+            snapshots.append(event.data["voicemail"])
+
+    async def play(stream, *, source_format):
+        assert source_format.sample_rate == 16000
+        if not played:
+            await stream.aclose()
+            return False  # No audio was played, for example when a key was already queued.
+        async for pcm in stream:
+            assert pcm and archive.counts("kitchen") == (1, 0)
+        return True
+
+    stop_changes = hass.bus.async_listen(EVENT_VOICEMAIL_CHANGED, changed)
+    stop_accounts = hass.bus.async_listen(ACCOUNT_STATE_EVENT, account)
+    registry, _, _, host = application_fixture(kind="voicemail")
+    monkeypatch.setattr(VoicemailMenu, "say", AsyncMock(return_value=True))
+    try:
+        menu = VoicemailMenu(host.call, MailboxServices(hass, archive, {}), "kitchen", "kitchen",
+                             MenuSettings("en", 1, 1, 1, 1))
+        menu.ivr = SimpleNamespace(has_digits=False, play=play)
+        await menu._play_message(archive, message["id"], 1)
+        await hass.async_block_till_done()
+        expected = (0, 1) if played else (1, 0)
+        assert archive.counts("kitchen") == expected
+        assert archive.message(message["id"], "kitchen")["read"] is played
+        assert changes == ([expected] if played else [])
+        assert mailbox_state(hass, "kitchen") == {
+            "enabled": True, "waiting": not played, "new": expected[0], "old": expected[1]}
+        if played:
+            assert snapshots[-1]["new"] == 0 and snapshots[-1]["old"] == snapshots[-1]["total"] == 1
+        else:
+            assert not snapshots
+    finally:
+        stop_changes()
+        stop_accounts()
+        await registry.shutdown()
 
 
 async def test_voicemail_menu_passes_selected_voice_to_native_tts(mailbox_lab, monkeypatch):

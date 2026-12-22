@@ -30,6 +30,7 @@ SIP_FAILURE_STATUS_OR_DEFAULT = vol.All(
 )
 SHORT_TEXT = vol.All(cv.string, vol.Length(max=256))
 IDENTIFIER_TEXT = vol.All(cv.string, vol.Length(max=128))
+ACCOUNT_PERSON = vol.Any(None, "", vol.All(cv.entity_id, vol.Match(r"^person\.[a-z0-9_]+$")))
 DOCUMENT_REQUEST_ID = vol.All(cv.string, vol.Length(max=128),
     vol.Match(r"^[1-9][0-9]{0,15}:[A-Za-z0-9._-]{1,96}$"))
 URI_TEXT = vol.All(cv.string, vol.Length(max=2048))
@@ -279,6 +280,16 @@ def _register_call_services(hass: HomeAssistant, handler_for: ActionHandlerFacto
     )
 
 
+def _validate_keypad_prompt(data):
+    """Keep an ordinary wait unchanged and admit at most one complete prompt."""
+    speech = any(field in data for field in ("tts_entity_id", "message", "language", "options"))
+    if speech and "media" in data:
+        raise vol.Invalid("Choose either a spoken message or an audio file for the keypad prompt")
+    if speech and (not data.get("tts_entity_id") or not data.get("message", "").strip()):
+        raise vol.Invalid("Select a text-to-speech provider and enter a message for the keypad prompt")
+    return data
+
+
 def _register_prompt_and_keypad_services(hass: HomeAssistant, handler_for: ActionHandlerFactory) -> None:
     tts_say_schema = vol.Schema({
         **phone_selector_fields,
@@ -303,15 +314,20 @@ def _register_prompt_and_keypad_services(hass: HomeAssistant, handler_for: Actio
         vol.Optional("expected_generation"): SEQUENCE,
         vol.Optional("duration"): _duration("unanswered_wait"),
     }, extra=vol.PREVENT_EXTRA)
-    dtmf_wait_schema = vol.Schema({
+    dtmf_wait_schema = vol.All(vol.Schema({
         **phone_selector_fields,
         vol.Optional("call_id", default=""): SHORT_TEXT,
         vol.Optional("expected_generation"): SEQUENCE,
         vol.Optional("timeout"): _duration("dtmf_timeout"),
+        vol.Optional("message"): vol.All(cv.string, vol.Length(min=1, max=4096)),
+        vol.Optional("tts_entity_id"): vol.All(cv.entity_id, vol.Match(r"^tts\.")),
+        vol.Optional("language"): SHORT_TEXT,
+        vol.Optional("options"): dict,
+        vol.Optional("media"): MediaSelector({"accept": ["audio/*"]}),
         vol.Optional("max_digits", default=DEFAULT_MENU_INPUT.maximum): vol.All(vol.Coerce(int), vol.Range(min=1, max=32)),
         vol.Optional("inter_digit_timeout", default=DEFAULT_MENU_INPUT.inter_digit_timeout): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=300)),
         vol.Optional("terminator", default=DEFAULT_MENU_INPUT.terminator): vol.In(["", "#", "*"]),
-    }, extra=vol.PREVENT_EXTRA)
+    }, extra=vol.PREVENT_EXTRA), _validate_keypad_prompt)
     dtmf_send_schema = vol.Schema({
         **phone_selector_fields,
         vol.Optional("call_id", default=""): SHORT_TEXT,
@@ -479,7 +495,8 @@ def _register_contact_services(hass: HomeAssistant, handler_for: ActionHandlerFa
     phonebook_add_schema = vol.Schema(
         {
             vol.Required("name"): SHORT_TEXT,
-            vol.Optional("type", default="contact"): vol.In(["contact", "automation"]),
+            vol.Optional("type", default="contact"): vol.In(["contact", "automation", "media"]),
+            vol.Optional("media_player"): cv.entity_id,
             vol.Optional("fallback_destination", default=""): URI_TEXT,
             vol.Optional("timeout"): _duration("automation_timeout"),
             vol.Optional("id", default=""): SHORT_TEXT,
@@ -563,6 +580,7 @@ def _register_account_services(hass: HomeAssistant, handler_for: ActionHandlerFa
         {
             **phone_selector_fields,
             **camera_selectors,
+            vol.Optional("person"): ACCOUNT_PERSON,
             vol.Optional("extension"): IDENTIFIER_TEXT,
             vol.Optional("ring_group"): SHORT_TEXT,
             vol.Optional("queues"): vol.Any(SHORT_TEXT, [IDENTIFIER_TEXT]),
@@ -576,6 +594,7 @@ def _register_account_services(hass: HomeAssistant, handler_for: ActionHandlerFa
     sip_account_create_schema = vol.Schema(
         {
             vol.Required("username"): vol.All(cv.string, vol.Length(max=64)),
+            vol.Optional("person"): ACCOUNT_PERSON,
             vol.Optional("display_name", default=""): SHORT_TEXT,
             vol.Optional("password", default=""): PASSWORD_TEXT,
             vol.Optional("enabled", default=True): cv.boolean,

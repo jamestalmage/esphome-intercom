@@ -28,7 +28,7 @@ substitutions:
   # Keep the board's other substitutions, pins and component sources.
 
 packages:
-  device: github://n-IA-hane/esphome-intercom/packages/devices/waveshare-s3-full-afe.yaml@main
+  device: github://n-IA-hane/esphome-intercom/packages/devices/waveshare-s3-full-afe.yaml@v2026.12.2
 ```
 
 Use that package together with all applicable
@@ -133,6 +133,18 @@ Noise suppression restores the saved selection and defaults to on.
 Standalone AEC profiles do not load AFE controls. The optional telephone
 NSNet stage is absent from the maintained YAMLs.
 
+### Barge-in at high volume
+
+If the wake word works in a quiet room but gets lost over a podcast, music
+or an Assist reply, check **Master Volume** and the **media player volume**.
+On some devices, setting both to 100% makes barge-in much less reliable,
+even with echo cancellation and a calibrated wake filter.
+
+Leave the player at your usual level and lower **Master Volume** one step,
+for example from 100% to 95%. Replay the same passage and say the wake word
+several times from your usual spot. Try a second passage with overlapping
+voices. The best setting depends on the speaker, microphones and enclosure.
+
 ### Optional wake filter on Box V2 FULL
 
 Add `wake_filter` to the existing `firmware_features` list alongside `voice`
@@ -158,17 +170,22 @@ the second microphone is then no longer needed.
 **Calibration plays a test sound.** Place the device in its usual position
 in a quiet room. Enable Wake Word, unmute the microphone and speaker, then
 wait for calls, Assist, timers and playback to finish. On the panel, open
-**Options > Voice > Wake filter calibration**, tap **Start** and keep quiet
+**Options > Voice Assistant > Wake filter calibration**, tap **Start** and keep quiet
 until the status changes. The panel shows progress and offers **Cancel**.
 In Home Assistant the same controls are **Calibrate wake filter (plays sound)**
 and **Cancel wake filter calibration**. The **Wake filter calibration** sensor
 shows progress and the final result. Playback requires an explicit start.
 
+If you hear only the first test sound and see **Clipping**, an input reached
+its limit. Lower **Master Volume** and press **Start** again. The test sounds
+use a separate mixer input, so turning down the media player alone may leave
+them just as loud. Wait for both sounds and **Calibrated**.
+
 ## Battery saver
 
 The supplied Waveshare P4, Waveshare 1.85-inch and Spotpear Ball V2 display
 recipes include `battery_saver` in `firmware_features`. It starts enabled on
-first use. Open **Options > Battery saver** on the panel or change the same
+first use. Open **Options > Power > Battery saver** on the panel or change the same
 switch in Home Assistant. The V1 telephone with a single screen places the
 switch on that screen. ESPHome remembers the selection across restarts.
 
@@ -193,33 +210,37 @@ For example, a standalone display phone can use
 
 ## On-device Options
 
-Spotpear Ball v2, Waveshare Box V2 and P4 FULL displays share one Options page.
-It is composed with the selected firmware features; no extra includes are
-needed in the main device YAML.
+Tap a section to open it. Tap it again to close it, or tap a different
+section to switch. Only the controls included in your build appear.
 
-On the round displays, the vertical sequence is **Assist -> Contacts -> Dialer
--> Options**. Swipe **from bottom to top** to advance and **from top to bottom**
-to go back. The first and last views stop there, without wrapping. Views for
-features not compiled in are skipped: without VoIP, the sequence is Assist
-and Options; with VoIP but no Voice Assistant, it starts at Contacts. A
-display-only profile shows Options alone.
+| Section | What you can do |
+| --- | --- |
+| **Audio** | Set the overall volume, adjust playback and microphone levels, mute the speaker or microphone and change audio processing. |
+| **Voice Assistant** | Turn wake word detection and its sound on or off, or calibrate the wake filter. |
+| **VoIP** | Set auto answer, the auto-answer sound, Do not disturb, caller images, outgoing video, camera quality and microphone gain for calls. |
+| **SIP accounts** | [Check registrations and choose the outgoing line](../docs/ESP_REGISTRATION.md#check-each-line-on-the-screen). The phone can receive calls on one line while another is offline. |
+| **Sendspin** | Read the pairing code and confirm or cancel pairing. |
+| **Power** | Turn battery saver on or off. |
 
-Inside Options, swipes in the body scroll the controls. Navigate from the
-fixed header or an exposed area outside the scrolling body. The centered
-**Options** header has no Back button. On P4, swipe up from the main screen
-to open Options and swipe down to return to that screen.
+On Spotpear Ball V2 and Waveshare Box V2 **FULL**, swipe up through **Assist**,
+**Contacts** and **Dialer** to reach **Options**. Swipe down to go back.
+The phone skips any views missing from your build. A display-only build
+opens directly in **Options**.
+
+On these boards with the **VoIP-only** firmware, swipe down from **Contacts**
+or up from **Dialer** to reach **Options**. On a P4 FULL display, swipe up
+from the main screen. Scroll to the top of **Options** and swipe down on
+the title to return. The standalone P4 phone also has a **Back** button.
 
 The Waveshare S3 and Spotpear Ball V2 packages use a 100 kHz I2C bus for codec controls.
 The WS3 Box V2 shares this bus with its touch controller and GPIO expander.
 Spotpear has a separate touchscreen bus. P4 keeps its 400 kHz bus. These settings
 leave the I2S sample rate and microphone processing unchanged.
 
-Audio comes first: master volume, playback volume, microphone gain and mutes.
-Master controls the complete speaker output, including calls. Playback volume
-is shared by music and announcements. Processing controls follow the chosen
-backend: AEC and processing mode, plus NS, AGC and VAD where available. The
-maintained profiles omit BSS. The mode selector retains
-the backend's existing restrictions during active Assist or VoIP sessions.
+**Master volume** affects the whole speaker, including calls.
+**Playback volume** affects music and announcements. Under **Audio**, the
+**Processing** controls depend on your firmware. The phone can restrict
+mode changes while Assist or a call is active.
 
 Maintained FULL AEC/AFE profiles start in **SR HIGH** (`sr_high_perf`) and offer
 **SR LOW** (`sr_low_cost`). FD modes remain available in the separate VoIP-only
@@ -233,7 +254,7 @@ for the distinction between its programmable button and hardware RESET.
 On a device with a mixer, open the device's **Configuration** in Home Assistant
 or **Options** on a FULL display. Both switches start off and remember your choice.
 
-* **Voice > Wake word sound** plays a soft 60 ms tone when a wake word starts
+* **Voice Assistant > Wake word sound** plays a soft 60 ms tone when a wake word starts
   Assist. Keep speaking naturally. You do not need to wait for the sound.
   AEC is recommended so the microphone picks up less of the tone. Starting
   Assist with a button or silencing a timer with Stop stays quiet.
@@ -247,16 +268,9 @@ The tones play locally through the mixer. A device with the wake filter shares
 its calibration input. Cues are suppressed during calibration. Direct output
 profiles without a mixer omit these controls.
 
-Wake word and Sendspin pairing controls appear only with their features.
-The final **VoIP** section contains auto answer, Do not disturb, conference
-ringing and video sending where a video pipeline is present. Removing `voip`
-also removes this section, its widgets and bindings. Extension and group
-configuration remains in Home Assistant. Backend, microphone delivery and SIP
-transport are still compile-time choices in the device YAML.
-
-The page reads the existing controls and follows their state notifications.
-Opening it does not reset volumes, gains or saved preferences. Options does
-not add a periodic polling task or a second audio/telephone state owner.
+Configure extensions and groups in Home Assistant. The panel follows the
+same switches and levels. Opening a section keeps your saved preferences.
+Removing `voip` from the firmware also removes **VoIP** and **SIP accounts**.
 
 ## Work through a FULL profile
 
@@ -413,9 +427,17 @@ removing one feature does not promise that every related library disappears.
 | `diagnostics` | Native ESPHome diagnostic entities | Optional, independent of detailed debug logging |
 | `sensor_dock` | BOX-3 dock bus and sensors | BOX-3 profiles only, independent of its screen |
 | `directory` | Standard LDAP contacts using the managed HA account | Requires `voip`; independent of live SIP state |
+| `caller_images` | [Show the caller's linked person picture](../docs/ESP_REGISTRATION.md#show-a-caller-photo-on-an-esp-screen) from the incoming SIP call | Requires `voip` and `display` on an LVGL phone screen. Works without a directory. |
+| `contact_photos` | Add [LDAP contact photos](../docs/ESP_REGISTRATION.md#show-a-caller-photo-on-an-esp-screen) to the call background | Optional with `voip`, `directory` and `display` on an LVGL phone screen. |
 | `blf` | Busy lamps/presence and eligible-contact pickup | Requires `voip`; uses the configured SIP account |
 | `mwi` | Per-account voicemail message counts and mailbox-call metadata | Requires `voip`; not a message catalog or recording transport |
 | `video` | Configured camera and selected video codec | Requires `voip`; P4 receive profiles also require `display`. Supported S3 FULL receive display follows `display` + `voip` independently of a camera. |
+
+Choose either image source or both. With both, the incoming SIP picture
+takes priority. **Receive caller images** in **Options > VoIP** and on the
+ESPHome device in Home Assistant controls the selected sources. It starts
+on and remembers your choice. Without a selected source or an LVGL call
+screen the firmware omits the image downloader and its switch.
 
 Maintained profiles without a screen leave `blf` out of their default feature
 list: they do not subscribe to other contacts' busy-lamp states. The PBX still

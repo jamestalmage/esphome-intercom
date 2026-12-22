@@ -1,25 +1,22 @@
 # One account, SIP phones and Home Assistant cards
 
-A SIP account is the callable identity: extension, name, DND, routing rules,
-mailbox, queue memberships and current calls. Physical phones and Home Assistant
-cards are clients of that account. A second card or another registered handset
-does not create another extension or queue agent.
+Dial **203** and every available phone on **Kitchen** rings. Answer on
+the tablet and the other phones fall silent. They share the same number,
+voicemail, forwarding rules and Do Not Disturb setting.
 
-**An HA SIP account card, an ESP, Zoiper and a desk phone can share one account
-and extension.** Incoming calls ring all available clients. The first client to
-answer takes the call; the others stop ringing.
+<img src="images/sip-account-clients.png" width="510" alt="Kitchen 203 is one SIP account shared by an ESPHome phone, a SIP desk phone, a laptop softphone, a dashboard card and Companion Phone on Android.">
 
-Open **Settings > Devices & services > VoIP Stack** and the configuration gear
-for that **SIP account** to find its SIP username and password. Use the same
-credentials and HA SIP server address on another SIP phone. If you already have
-an enrolled ESP, you can reuse its existing account this way. For an HA card,
-choose **SIP account** mode and select the account; the card uses your HA login.
-The same procedure works for an account first created for a card or a desk phone.
+Open **Settings > Devices & services > VoIP Stack** and choose the gear
+beside **Kitchen**. For a SIP desk phone or a softphone such as Zoiper, use
+the SIP username and password here, together with the server address and
+SIP port. On a dashboard card, select Kitchen in **SIP account** mode.
+For the Android app, see [Companion Phone](USER_GUIDE.md#android-incoming-calls).
 
-Each registered SIP client keeps its own Contact. Managed ESPHome phones receive
-their SIP credentials automatically; their ESP mirror controls the physical
-phone's microphone and speaker. An ESP can also register additional lines with
-other accounts or compatible PBXs. See [ESP registration](ESP_REGISTRATION.md).
+An [ESPHome phone](USER_GUIDE.md#add-an-esphome-phone) starts with its own
+account. You can [move the ESP to Kitchen](USER_GUIDE.md#move-an-esphome-phone-to-another-sip-account)
+or [keep both accounts](USER_GUIDE.md#keep-two-sip-accounts-on-the-same-esp).
+The handset uses its own microphone and speaker even when you control it
+from an **ESP mirror** card.
 
 The account device and the physical phone device have different purposes:
 
@@ -28,10 +25,11 @@ The account device and the physical phone device have different purposes:
 | SIP account | Extension, credentials, DND, routing, queues and mailbox |
 | Physical phone | MAC/model, language, provisioning, lines and programmable keys |
 
-Choose **Associated physical phones** in the account editor to assign the account
-to a handset and an explicit line slot. The physical phone's **Lines** editor
-shows the same association. Both edit the physical phone's canonical line list;
-there is no second list of associations to reconcile.
+In the account editor, open **Physical phones** and choose a desk phone and
+line, such as **Desk phone (1)**. You can edit the same assignment in the
+phone's **Lines and key properties** menu in Home Assistant. For an ESP,
+select the device itself to use its
+[managed line](ESP_REGISTRATION.md#choose-a-sip-account).
 
 ## Reading the integration page
 
@@ -122,14 +120,14 @@ answering frontend opens and prepares its media.
 
 ## Availability and live documents
 
-An enabled account is callable when it has a valid, unexpired SIP registration,
-a live associated HA document, or an enabled popup receiving association saved
-in HA. The popup association remains a receiver with its app or dashboard closed.
-A saved dashboard/card alone does not. This does not invent a live browser
-contact or media: a notification can open the frontend later, and Answer must
-prepare its microphone/audio before connecting. Static SIP addresses and OPTIONS
-responses do not replace a SIP registration. Disabled-account policy, DND, busy state, queue
-login, pause and wrap-up remain separate restrictions.
+An enabled account is callable when it has a valid SIP registration, a live
+associated HA document, an enabled call popup or a configured
+[Companion Phone receiver](#android-calls-with-companion).
+An enabled popup keeps the account reachable after you close the dashboard.
+Saving a card alone does not. A notification can open Home Assistant later.
+When you answer, the browser prepares its microphone and audio before
+connecting. Static SIP addresses and OPTIONS responses do not replace a SIP
+registration. DND, busy state, queue login, pause and wrap-up still apply.
 
 A document can contain a card, dashboard and popup for the same account. Those
 views share one web contact, one snapshot store and one command/media runtime.
@@ -185,10 +183,11 @@ last configuration; it does not manufacture a live web contact.
 
 ## Routing and notifications
 
-With no SIP registration, live associated document or enabled popup receiver,
-the account is offline and routing applies its `unavailable` rule. Merely saving
-a card or configuring a notification does not create the popup association.
-Enable and save popups once on the receiving device for closed-app reception.
+Without a SIP registration, live browser client, enabled popup or Companion
+Phone receiver, the account is offline and routing applies its `unavailable`
+rule. To receive a call with the dashboard closed, enable and save popups
+once on the receiving device. Saving a card or configuring a notification
+alone does not enable popups.
 
 An incoming call can then remain ringing while a native HA automation sends the
 Companion notification, without any frontend open beforehand. Answer opens the
@@ -281,9 +280,13 @@ protocol. A rejected call (`486` or `603`) is never interpreted as a persistent
 DND command. Software protocol qualification and a physical handset test are
 separate evidence.
 
-Browser **Auto Answer** and **Send Video** remain HA client preferences. They do
-not enable hardware auto-answer on every handset sharing the account. For a
-backend TTS or media announcement, use the existing
+**Auto Answer** applies to all browser clients sharing the account. Each
+browser needs microphone permission. Configure automatic answering on a
+physical phone separately.
+
+**Send Camera** controls only the local browser's camera. Other clients on
+the same account keep their own choices. You can receive video with your
+camera off. For a TTS or media announcement, use the
 [`voip_stack.announce` action](USER_GUIDE.md#make-an-announcement-without-a-browser).
 
 ## Adopt a phone before assigning an account

@@ -70,10 +70,10 @@
 substitutions:
   # Outgoing calls and REFER attempts: 0s leaves ringing unlimited.
   voip_calling_timeout: 120s
-  esp_video_renderer_components_source: "github://n-IA-hane/esphome-video-renderer@main"
-  esp_screenshot_components_source: "github://n-IA-hane/esphome-screenshot@main"
+  esp_video_renderer_components_source: "github://n-IA-hane/esphome-video-renderer@v2026.12.2"
+  esp_screenshot_components_source: "github://n-IA-hane/esphome-screenshot@v2026.12.1"
   gmf_ai_audio_source: ""
-  firmware_features: [voice, wake_word, voip, music, sendspin, timers, display, battery_saver, diagnostics]
+  firmware_features: [voice, wake_word, voip, music, sendspin, timers, display, caller_images, battery_saver, diagnostics]
   # idle_animation_file: idle.gif  # Place one animated file beside this YAML.
   # firmware_timer_stop_word: true  # Experimental. Say "Stop" to silence a ringing timer.
   # audio_adaptive_volume: true     # Experimental. Add the Adaptive volume switch to Home Assistant.
@@ -84,12 +84,12 @@ substitutions:
   mic_id: mic_afe
   afe_vad_restore_mode: ALWAYS_ON
 
-  ext_components_source: "github://n-IA-hane/esphome-intercom@main"
-  voip_stack_components_source: "github://n-IA-hane/esphome-voip-stack@main"
-  audio_stack_components_source: "github://n-IA-hane/esphome-audio-stack@main"
-  runtime_controller_components_source: "github://n-IA-hane/esphome-runtime-controller@main"
+  ext_components_source: "github://n-IA-hane/esphome-intercom@v2026.12.2"
+  voip_stack_components_source: "github://n-IA-hane/esphome-voip-stack@v2026.12.2"
+  audio_stack_components_source: "github://n-IA-hane/esphome-audio-stack@v2026.12.2"
+  runtime_controller_components_source: "github://n-IA-hane/esphome-runtime-controller@v2026.12.1"
 
-  assets_base: "https://github.com/n-IA-hane/esphome-intercom/raw/main/"
+  assets_base: "https://github.com/n-IA-hane/esphome-intercom/raw/v2026.12.2/"
 
   # Animated avatars: raven or n-IA-hane. Existing avatar folders are supported.
   ai_avatar: raven
@@ -106,16 +106,16 @@ substitutions:
   call_ended_text_width: "187"         # call_ended_page "Call ended" (y≈53) and "Reason:" (y≈139) labels: chord minus 12 px margin
   call_ended_reason_text_width: "177"  # call_ended_page reason text (dynamic) at y≈168: chord minus 12 px margin (above top_battery_label at y=197)
   # Settings page widths for the round 360x360 panel.
-  settings_row_width: "170"
-  settings_wide_width: "190"
-  settings_mid_width: "170"
-  settings_narrow_width: "150"
-  settings_dropdown_width: "170"
-  settings_slider_height: "12"
-  settings_switch_width: "50"
-  settings_switch_height: "26"
+  settings_row_width: "255"
+  settings_wide_width: "285"
+  settings_mid_width: "255"
+  settings_narrow_width: "225"
+  settings_dropdown_width: "255"
+  settings_slider_height: "18"
+  settings_switch_width: "75"
+  settings_switch_height: "39"
   settings_label_font: font_info
-  settings_pad_row: "6"
+  settings_pad_row: "9"
 
   voice_assist_idle_phase_id: "1"
   voice_assist_listening_phase_id: "2"
@@ -171,7 +171,7 @@ substitutions:
 # navigation, ESP AFE controls, mixer/media player and assets.
 
 packages:
-  device: github://n-IA-hane/esphome-intercom/packages/devices/waveshare-s3-box-v1-aec.yaml@main
+  device: github://n-IA-hane/esphome-intercom/packages/devices/waveshare-s3-box-v1-aec.yaml@v2026.12.2
 
 # Optional SIP account on another PBX
 # Keep the Home Assistant line and register a second line named pbx.

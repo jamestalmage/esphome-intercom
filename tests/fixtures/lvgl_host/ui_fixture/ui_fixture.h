@@ -3,6 +3,9 @@
 #include "esphome/core/component.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/helpers.h"
+#ifdef USE_ESPHOME_VOIP_REGISTRATION
+#include "esphome/components/voip_stack/sip_account_view.h"
+#endif
 #ifdef USE_MEDIA_PLAYER
 #include "esphome/components/media_player/media_player.h"
 #endif
@@ -62,6 +65,38 @@ class UiPhone {
   }
   bool call_mailbox() { ++voip_action_writes; return true; }
 
+#ifdef USE_ESPHOME_VOIP_REGISTRATION
+  // The host records requests separately from the phone's authoritative callback.
+  uint32_t selection_requests{0};
+  std::string requested_line;
+  bool set_preferred_line(const std::string &id) {
+    ++selection_requests;
+    requested_line = id;
+    return true;
+  }
+  size_t get_account_summaries(voip_stack::SipAccountSummaries &out) const {
+    out = lines_;
+    return line_count_;
+  }
+  template<typename F> void add_on_account_changed_callback(F &&callback) {
+    account_changed_.add(std::forward<F>(callback));
+  }
+  void publish_accounts(std::initializer_list<voip_stack::SipAccountSummary> lines) {
+    assert(lines.size() <= lines_.size());
+    lines_ = {};
+    line_count_ = lines.size();
+    std::copy(lines.begin(), lines.end(), lines_.begin());
+    account_changed_.call("");
+  }
+
+ protected:
+  size_t line_count_{2};
+  voip_stack::SipAccountSummaries lines_{{
+      {"ha", "Test", true, voip_stack::RegistrationState::REGISTERED, 200, true},
+      {"office", "Daniele", false, voip_stack::RegistrationState::FAILED, 0},
+  }};
+  CallbackManager<void(const std::string &)> account_changed_;
+#endif
 };
 
 // The UI consumes renderer readiness, not decoder or RTP internals.
